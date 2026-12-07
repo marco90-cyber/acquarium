@@ -1,0 +1,420 @@
+package com.marco90.mlaquarium
+
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+private val tabs = listOf("Vasca", "Acqua", "Collezione", "Allevamento")
+
+@Composable
+fun App(vm: GameViewModel) {
+    var tab by rememberSaveable { mutableIntStateOf(0) }
+    var fishId by remember { mutableStateOf<Long?>(null) }
+    var shop by remember { mutableStateOf(false) }
+    var missions by remember { mutableStateOf(false) }
+    val host = remember { SnackbarHostState() }
+
+    val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) vm.exportTo(uri)
+    }
+    val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) vm.importFrom(uri)
+    }
+
+    val toast = vm.toast
+    LaunchedEffect(toast) {
+        if (toast != null) {
+            host.showSnackbar(toast)
+            vm.clearToast()
+        }
+    }
+
+    Scaffold(
+        containerColor = C.bg,
+        snackbarHost = { SnackbarHost(host) },
+        bottomBar = {
+            NavigationBar(containerColor = Color.White) {
+                tabs.forEachIndexed { i, name ->
+                    NavigationBarItem(
+                        selected = tab == i,
+                        onClick = { tab = i },
+                        icon = { NavIcon(i, if (tab == i) C.chipFg else C.sub) },
+                        label = { Text(name, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold) },
+                        colors = NavigationBarItemDefaults.colors(
+                            indicatorColor = C.chipBg,
+                            selectedTextColor = C.chipFg,
+                            unselectedTextColor = C.sub,
+                        ),
+                    )
+                }
+            }
+        },
+    ) { pad ->
+        Box(Modifier.fillMaxSize().padding(pad)) {
+            when (tab) {
+                0 -> TankScreen(
+                    vm,
+                    onFish = { fishId = it },
+                    onShop = { shop = true },
+                    onMissions = { missions = true },
+                    onExport = { exporter.launch("MLAquarium-backup.json") },
+                    onImport = { importer.launch(arrayOf("application/json", "*/*")) },
+                )
+                1 -> WaterScreen(vm)
+                2 -> CollectionScreen(vm)
+                else -> BreedingScreen(vm)
+            }
+        }
+    }
+
+    fishId?.let { id -> FishSheet(vm, id) { fishId = null } }
+    if (shop) ShopSheet(vm) { shop = false }
+    if (missions) MissionsSheet(vm) { missions = false }
+}
+
+@Composable
+fun NavIcon(kind: Int, color: Color) {
+    Canvas(Modifier.size(24.dp)) {
+        val u = size.width / 24f
+        val st = Stroke(width = 2f * u, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        val p = Path()
+        when (kind) {
+            0 -> {
+                p.moveTo(3f * u, 12f * u)
+                p.cubicTo(6f * u, 7f * u, 12f * u, 6f * u, 16f * u, 10f * u)
+                p.lineTo(21f * u, 7f * u)
+                p.lineTo(21f * u, 17f * u)
+                p.lineTo(16f * u, 14f * u)
+                p.cubicTo(12f * u, 18f * u, 6f * u, 17f * u, 3f * u, 12f * u)
+                p.close()
+            }
+            1 -> {
+                p.moveTo(12f * u, 3f * u)
+                p.cubicTo(16f * u, 8f * u, 18f * u, 11f * u, 18f * u, 14f * u)
+                p.cubicTo(18f * u, 17.3f * u, 15.3f * u, 20f * u, 12f * u, 20f * u)
+                p.cubicTo(8.7f * u, 20f * u, 6f * u, 17.3f * u, 6f * u, 14f * u)
+                p.cubicTo(6f * u, 11f * u, 8f * u, 8f * u, 12f * u, 3f * u)
+                p.close()
+            }
+            2 -> {
+                p.moveTo(5f * u, 4f * u)
+                p.lineTo(15f * u, 4f * u)
+                p.cubicTo(16.7f * u, 4f * u, 18f * u, 5.3f * u, 18f * u, 7f * u)
+                p.lineTo(18f * u, 20f * u)
+                p.lineTo(8f * u, 20f * u)
+                p.cubicTo(6.3f * u, 20f * u, 5f * u, 18.7f * u, 5f * u, 17f * u)
+                p.close()
+                p.moveTo(5f * u, 17f * u)
+                p.cubicTo(5f * u, 15.3f * u, 6.3f * u, 14f * u, 8f * u, 14f * u)
+                p.lineTo(18f * u, 14f * u)
+            }
+            else -> {
+                p.moveTo(12f * u, 3f * u)
+                p.cubicTo(16f * u, 3f * u, 19f * u, 8f * u, 19f * u, 13f * u)
+                p.cubicTo(19f * u, 16.9f * u, 15.9f * u, 20f * u, 12f * u, 20f * u)
+                p.cubicTo(8.1f * u, 20f * u, 5f * u, 16.9f * u, 5f * u, 13f * u)
+                p.cubicTo(5f * u, 8f * u, 8f * u, 3f * u, 12f * u, 3f * u)
+                p.close()
+            }
+        }
+        drawPath(p, color, style = st)
+    }
+}
+
+// ---------------------------------------------------------------- scheda pesce
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun FishSheet(vm: GameViewModel, fishId: Long, onDismiss: () -> Unit) {
+    @Suppress("UNUSED_VARIABLE") val tickRead = vm.tick
+    val g = vm.game
+    val f = g.fish.firstOrNull { it.id == fishId }
+    if (f == null) {
+        LaunchedEffect(Unit) { onDismiss() }
+        return
+    }
+    var confirm by remember { mutableStateOf(false) }
+    val sp = f.species
+
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = C.bg) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(sp.name, color = C.ink, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(150.dp)
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(lerp(Color(sp.body), Color.White, 0.8f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Canvas(Modifier.fillMaxSize()) {
+                    drawFish(sp, size.width / 2f, size.height / 2f, 170f, 1f, 0f, sick = f.sick)
+                }
+            }
+            Panel {
+                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    StatBar("Felicità", f.happiness, C.amber, "${(f.happiness * 100).toInt()}%")
+                    StatBar("Salute", f.health, if (f.sick) C.red else C.green, if (f.sick) "Malato" else "Ottima")
+                    val hungerText = when {
+                        f.hunger < 0.3f -> "Sazio"
+                        f.hunger < 0.7f -> "Un po' di fame"
+                        else -> "Ha fame"
+                    }
+                    StatBar("Fame", f.hunger, C.sky, hungerText)
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Tag(sp.temper.label)
+                Tag(if (f.adult) "Adulto" else "Piccolo")
+            }
+            if (f.sick) {
+                PillButton(
+                    "Cura · ${Catalog.CURE_COST} monete",
+                    { vm.act { cure(f) } },
+                    Modifier.fillMaxWidth(),
+                    enabled = g.coins >= Catalog.CURE_COST,
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                PillButton(
+                    if (f.favorite) "★ Tolta la stella" else "☆ Tienilo",
+                    { vm.act { f.favorite = !f.favorite } },
+                    Modifier.weight(1f),
+                    container = Color.White,
+                    content = C.ink,
+                )
+                PillButton(
+                    if (f.favorite) "Vendi (bloccato)" else "Vendi · ${money(g.sellPrice(f))}",
+                    { confirm = true },
+                    Modifier.weight(1f),
+                    enabled = !f.favorite,
+                    container = C.sellBg,
+                    content = C.sellFg,
+                )
+            }
+            Text(
+                "Prima di vendere ti chiediamo conferma. I pesci con la stella non si vendono per sbaglio.",
+                color = C.sub, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+            )
+        }
+    }
+
+    if (confirm) {
+        AlertDialog(
+            onDismissRequest = { confirm = false },
+            title = { Text("Vendere ${sp.name}?") },
+            text = { Text("Lo vendi per ${money(g.sellPrice(f))} monete. Non si può annullare.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirm = false
+                    vm.act { sell(f) }
+                    onDismiss()
+                }) { Text("Vendi") }
+            },
+            dismissButton = { TextButton(onClick = { confirm = false }) { Text("Annulla") } },
+        )
+    }
+}
+
+// ---------------------------------------------------------------- negozio
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ShopSheet(vm: GameViewModel, onDismiss: () -> Unit) {
+    @Suppress("UNUSED_VARIABLE") val tickRead = vm.tick
+    val g = vm.game
+    var page by remember { mutableIntStateOf(0) }
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = C.bg) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text("Negozio", color = C.ink, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
+                CoinPill(g.coins)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ChoiceChip("Pesci", page == 0) { page = 0 }
+                ChoiceChip("Arredi", page == 1) { page = 1 }
+            }
+            if (page == 0) {
+                for (sp in Catalog.all.filter { it.inShop }) {
+                    ShopRow(
+                        title = sp.name,
+                        subtitle = sp.temper.label,
+                        price = sp.price,
+                        owned = false,
+                        enabled = g.coins >= sp.price && g.fish.size < Catalog.CAPACITY,
+                        onBuy = { vm.act { buyFish(sp.id) } },
+                    ) {
+                        Canvas(Modifier.size(84.dp, 52.dp)) {
+                            drawFish(sp, size.width / 2f, size.height / 2f, 58f, 1f, 0f)
+                        }
+                    }
+                }
+                Text("Posti in vasca: ${g.fish.size} su ${Catalog.CAPACITY}", color = C.sub, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            } else {
+                for (d in Catalog.decorAll) {
+                    ShopRow(
+                        title = d.name,
+                        subtitle = if (d.id == "pianta") "Tiene l'acqua più pulita" else "Decorazione",
+                        price = d.price,
+                        owned = d.id in g.decor,
+                        enabled = g.coins >= d.price,
+                        onBuy = { vm.act { buyDecor(d.id) } },
+                    ) {
+                        Canvas(Modifier.size(84.dp, 52.dp)) {
+                            val c = when (d.id) {
+                                "pianta" -> Color(0xFF3FA879)
+                                "conchiglia" -> Color(0xFFF2A7A0)
+                                "tronco" -> Color(0xFFA8764B)
+                                else -> Color(0xFF9C86C9)
+                            }
+                            drawRoundRect(c, Offset(size.width * 0.2f, size.height * 0.2f), androidx.compose.ui.geometry.Size(size.width * 0.6f, size.height * 0.6f), androidx.compose.ui.geometry.CornerRadius(14f))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ShopRow(
+    title: String,
+    subtitle: String,
+    price: Int,
+    owned: Boolean,
+    enabled: Boolean,
+    onBuy: () -> Unit,
+    art: @Composable () -> Unit,
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .background(Color.White)
+            .padding(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Box(Modifier.clip(RoundedCornerShape(14.dp)).background(C.track), contentAlignment = Alignment.Center) { art() }
+        Column(Modifier.weight(1f)) {
+            Text(title, color = C.ink, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
+            Text(subtitle, color = C.sub, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        }
+        if (owned) {
+            Text("Posseduto", color = C.greenFg, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
+        } else {
+            PillButton(money(price), onBuy, enabled = enabled, container = C.coinBg, content = C.coinFg)
+        }
+    }
+}
+
+// ---------------------------------------------------------------- missioni
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun MissionsSheet(vm: GameViewModel, onDismiss: () -> Unit) {
+    @Suppress("UNUSED_VARIABLE") val tickRead = vm.tick
+    val g = vm.game
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = C.bg) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text("Missioni", color = C.ink, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
+            Text("Senza fretta", color = C.sub, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            MissionRow(vm, "clean", "Pulisci il vetro", g.mClean, 1, 20)
+            MissionRow(vm, "feed", "Dai da mangiare 3 volte", g.mFeed, 3, 30)
+            MissionRow(vm, "hatch", "Fai nascere un pesciolino", g.mHatch, 1, 100)
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "Le missioni si rinnovano ogni giorno, senza scadenze né pressione.",
+                color = C.sub, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+            )
+        }
+    }
+}
+
+@Composable
+private fun MissionRow(vm: GameViewModel, id: String, title: String, progress: Int, target: Int, reward: Int) {
+    val g = vm.game
+    val done = progress >= target
+    val claimed = id in g.claimed
+    Panel(pad = 14.dp) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(title, color = C.ink, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
+                Text("${minOf(progress, target)} su $target", color = C.sub, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            }
+            when {
+                claimed -> Text("Riscossa", color = C.greenFg, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
+                done -> PillButton("Riscuoti", { vm.act { claim(id, progress, target, reward) } })
+                else -> CoinPill(reward, "+")
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        StatBar("", minOf(progress, target) / target.toFloat(), if (done) C.green else C.sky, "")
+    }
+}
