@@ -13,6 +13,21 @@ enum class Temper(val label: String) {
     TERRITORIAL("Territoriale"),
 }
 
+enum class Water(val label: String, val short: String) {
+    FRESH("Acqua dolce", "Dolce"),
+    SALT("Acqua salata", "Salata"),
+}
+
+enum class TankKind(val label: String, val short: String) {
+    MIXED("Tropicale mista", "Mista"),
+    FRESH("Acqua dolce", "Dolce"),
+    SALT("Acqua salata", "Salata"),
+}
+
+enum class Shape { NORMAL, TALL, SLIM, ROUND, FLAT, HORSE }
+
+enum class TailStyle { FORK, ROUND, LONG, FAN }
+
 data class Species(
     val id: String,
     val name: String,
@@ -21,38 +36,111 @@ data class Species(
     val price: Int,
     val rarity: Int,
     val temper: Temper,
-    val stripe: Int = 0,
+    val water: Water,
+    val pattern: Int = 0,
+    val accent: Long = 0xFF17323D,
     val sizeFactor: Float = 1f,
+    val shape: Shape = Shape.NORMAL,
+    val tailStyle: TailStyle = TailStyle.FORK,
+    val bottom: Boolean = false,
     val inShop: Boolean = true,
 )
 
-data class Decor(val id: String, val name: String, val price: Int)
+data class Decor(
+    val id: String,
+    val name: String,
+    val price: Int,
+    val desc: String,
+    /** Posizione orizzontale (0..1) e base verticale (0..1) nella vasca. */
+    val x: Float,
+    val base: Float,
+    /** Ingombro in unità (1 unità = 1/100 della larghezza della vasca). */
+    val w: Float,
+    val h: Float,
+    val back: Boolean = false,
+    val plant: Int = 0,
+    val water: Water? = null,
+)
+
+data class TankDef(
+    val index: Int,
+    val name: String,
+    val kind: TankKind,
+    val liters: Int,
+    val capacity: Int,
+    val price: Int,
+    val temp: Float,
+    val ph: Float,
+)
 
 object Catalog {
-    const val CAPACITY = 12
     const val ADULT_AGE = 300f
     const val EGG_TIME = 180f
     const val BREED_COST = 50
     const val CURE_COST = 25
     const val MAX_FILTER = 5
 
+    val tanks = listOf(
+        TankDef(0, "Vasca 1", TankKind.MIXED, 120, 12, 0, 25f, 7.6f),
+        TankDef(1, "Fiume", TankKind.FRESH, 200, 16, 600, 26f, 7.0f),
+        TankDef(2, "Barriera", TankKind.SALT, 180, 14, 900, 25.5f, 8.2f),
+    )
+
+    private val F = Water.FRESH
+    private val S = Water.SALT
+
     val all = listOf(
-        Species("neon", "Neon", 0xFF5CC8B8, 0xFF2E9C8D, 40, 1, Temper.SOCIABLE, 0, 0.7f),
-        Species("pagliaccio", "Pagliaccio", 0xFFFF7A3D, 0xFFF0592A, 80, 1, Temper.SOCIABLE, 1, 1f),
-        Species("chirurgo", "Chirurgo giallo", 0xFFFFC857, 0xFF3B6FB6, 90, 1, Temper.SHY, 2, 1.05f),
-        Species("angelo", "Angelo", 0xFFE9E2B8, 0xFFC9BE82, 140, 2, Temper.SHY, 3, 1.15f),
-        Species("betta", "Betta lilla", 0xFF8E7CC3, 0xFFB7A8E6, 220, 3, Temper.TERRITORIAL, 0, 1.1f),
-        Species("rosa", "Corallo rosa", 0xFFE88AB8, 0xFFF4B6D2, 400, 3, Temper.SOCIABLE, 1, 1f, false),
+        // ---------- acqua dolce
+        Species("neon", "Neon", 0xFF8FD3E0, 0xFF6FB8C6, 40, 1, Temper.SOCIABLE, F, pattern = 5, accent = 0xFF2F8CFF, sizeFactor = 0.7f, shape = Shape.SLIM),
+        Species("guppy", "Guppy", 0xFFC9D2D8, 0xFFFF7A3D, 30, 1, Temper.SOCIABLE, F, pattern = 4, accent = 0xFFFF9B5C, sizeFactor = 0.7f, tailStyle = TailStyle.LONG),
+        Species("platy", "Platy", 0xFFFF9F43, 0xFF3A3F47, 35, 1, Temper.SOCIABLE, F, sizeFactor = 0.8f, tailStyle = TailStyle.ROUND),
+        Species("danio", "Danio zebra", 0xFFEDE7C8, 0xFFD9D1A8, 25, 1, Temper.SOCIABLE, F, pattern = 6, accent = 0xFF2B4F8C, sizeFactor = 0.75f, shape = Shape.SLIM),
+        Species("rosso", "Pesce rosso", 0xFFFF8C2E, 0xFFFFB05C, 50, 1, Temper.SOCIABLE, F, sizeFactor = 1.05f, shape = Shape.ROUND, tailStyle = TailStyle.FAN),
+        Species("corydoras", "Corydoras", 0xFFD2C3A4, 0xFFBFAE8B, 45, 1, Temper.SHY, F, pattern = 4, accent = 0xFF5A4A35, sizeFactor = 0.8f, shape = Shape.FLAT, bottom = true),
+        Species("angelo", "Angelo (Scalare)", 0xFFE9E2B8, 0xFFC9BE82, 140, 2, Temper.SHY, F, pattern = 7, accent = 0xFF2E2A22, sizeFactor = 1.15f, shape = Shape.TALL),
+        Species("betta", "Betta lilla", 0xFF8E7CC3, 0xFFB7A8E6, 220, 3, Temper.TERRITORIAL, F, sizeFactor = 1.1f, tailStyle = TailStyle.LONG),
+        Species("gourami", "Gourami perlato", 0xFFBDB6DB, 0xFF9D95C7, 120, 2, Temper.SHY, F, pattern = 4, accent = 0xFFFFFFFF, sizeFactor = 1.05f, tailStyle = TailStyle.ROUND),
+        Species("ramirezi", "Ramirezi", 0xFFFFD66B, 0xFF4C8DFF, 150, 2, Temper.TERRITORIAL, F, pattern = 3, accent = 0xFF26303A, sizeFactor = 0.8f, tailStyle = TailStyle.ROUND),
+        Species("pleco", "Pleco", 0xFF7A6852, 0xFF63533F, 90, 2, Temper.SHY, F, pattern = 4, accent = 0xFFE8D9B5, sizeFactor = 1.1f, shape = Shape.FLAT, bottom = true),
+        Species("discus", "Discus", 0xFFE8674F, 0xFFD9553D, 300, 3, Temper.SHY, F, pattern = 8, accent = 0xFF3D8BFF, sizeFactor = 1.2f, shape = Shape.TALL, tailStyle = TailStyle.ROUND),
+        Species("arcobaleno", "Guppy arcobaleno", 0xFF7FD1FF, 0xFFFF6FB5, 380, 3, Temper.SOCIABLE, F, pattern = 4, accent = 0xFFFFE066, sizeFactor = 0.8f, tailStyle = TailStyle.LONG, inShop = false),
+        // ---------- acqua salata
+        Species("pagliaccio", "Pagliaccio", 0xFFFF7A3D, 0xFFF0592A, 80, 1, Temper.SOCIABLE, S, pattern = 1, tailStyle = TailStyle.ROUND),
+        Species("damigella", "Damigella azzurra", 0xFF3FA9F5, 0xFF2A8BD6, 40, 1, Temper.SOCIABLE, S, sizeFactor = 0.7f),
+        Species("anthias", "Anthias", 0xFFFF86AE, 0xFFFFA3C2, 90, 1, Temper.SOCIABLE, S, pattern = 2, accent = 0xFFFFD23F, sizeFactor = 0.8f),
+        Species("chirurgo", "Chirurgo giallo", 0xFFFFC857, 0xFFF0B53C, 90, 1, Temper.SHY, S, pattern = 2, accent = 0xFFFFFFFF, sizeFactor = 1.05f, shape = Shape.TALL),
+        Species("blu", "Chirurgo blu", 0xFF2E6FD8, 0xFFFFD23F, 160, 2, Temper.SOCIABLE, S, pattern = 2, accent = 0xFF14213D, sizeFactor = 1.1f),
+        Species("farfalla", "Pesce farfalla", 0xFFFFE066, 0xFFFFC233, 130, 2, Temper.SHY, S, pattern = 3, accent = 0xFF26303A, shape = Shape.TALL, tailStyle = TailStyle.ROUND),
+        Species("palla", "Pesce palla", 0xFFE6D8A8, 0xFFD2C38E, 170, 2, Temper.SHY, S, pattern = 4, accent = 0xFF5A4A35, shape = Shape.ROUND, tailStyle = TailStyle.ROUND),
+        Species("mandarino", "Mandarino", 0xFF2F6FE0, 0xFFFF8A3D, 280, 3, Temper.SHY, S, pattern = 10, accent = 0xFFFF8A3D, sizeFactor = 0.8f, shape = Shape.FLAT, tailStyle = TailStyle.ROUND, bottom = true),
+        Species("idolo", "Idolo moresco", 0xFFF4F1E1, 0xFF222831, 260, 3, Temper.SHY, S, pattern = 9, accent = 0xFF222831, sizeFactor = 1.1f, shape = Shape.TALL),
+        Species("imperatore", "Angelo imperatore", 0xFF1E3D8F, 0xFFFFC93C, 350, 3, Temper.TERRITORIAL, S, pattern = 6, accent = 0xFFFFD23F, sizeFactor = 1.25f, shape = Shape.TALL, tailStyle = TailStyle.ROUND),
+        Species("cavalluccio", "Cavalluccio marino", 0xFFF7B32B, 0xFFE89B1C, 240, 3, Temper.SHY, S, accent = 0xFFB36B00, sizeFactor = 0.9f, shape = Shape.HORSE),
+        Species("rosa", "Corallo rosa", 0xFFE88AB8, 0xFFF4B6D2, 400, 3, Temper.SOCIABLE, S, pattern = 1, inShop = false),
     )
 
     val decorAll = listOf(
-        Decor("pianta", "Pianta alta", 80),
-        Decor("conchiglia", "Conchiglia", 60),
-        Decor("tronco", "Tronco", 120),
-        Decor("castello", "Castello", 350),
+        Decor("pianta", "Vallisneria", 80, "Pianta alta · tiene l'acqua più pulita", 0.88f, 0.9f, 16f, 34f, back = true, plant = 3),
+        Decor("felce", "Felce di Java", 90, "Pianta su roccia · pulisce l'acqua", 0.36f, 0.93f, 18f, 22f, plant = 2, water = F),
+        Decor("alga", "Ludwigia rossa", 110, "Pianta a stelo rossa · pulisce l'acqua", 0.77f, 0.9f, 12f, 28f, back = true, plant = 2, water = F),
+        Decor("kelp", "Kelp", 120, "Alga marina gigante · pulisce l'acqua", 0.06f, 0.9f, 14f, 44f, back = true, plant = 2, water = S),
+        Decor("conchiglia", "Conchiglia", 60, "Capasanta con le venature", 0.43f, 0.975f, 10f, 8f),
+        Decor("stella", "Stella marina", 70, "Si appoggia sulla sabbia", 0.32f, 0.985f, 11f, 4f, water = S),
+        Decor("anfora", "Anfora antica", 150, "Terracotta con decori greci", 0.55f, 0.95f, 12f, 16f),
+        Decor("tronco", "Tronco", 120, "Legno con muschio e anelli", 0.74f, 0.965f, 26f, 9f),
+        Decor("palombaro", "Elmo da palombaro", 200, "Ottone con oblò, fa le bolle", 0.25f, 0.955f, 12f, 13f),
+        Decor("roccia", "Arco di roccia", 220, "I pesci timidi ci passano sotto", 0.87f, 0.955f, 22f, 16f),
+        Decor("anemone", "Anemone", 180, "Tentacoli che ondeggiano", 0.46f, 0.935f, 12f, 12f, water = S),
+        Decor("cervello", "Corallo cervello", 240, "Cupola con disegno a labirinto", 0.94f, 0.975f, 14f, 9f, water = S),
+        Decor("ventaglio", "Gorgonia a ventaglio", 200, "Corallo a ventaglio viola", 0.3f, 0.9f, 16f, 22f, back = true, water = S),
+        Decor("scrigno", "Scrigno del tesoro", 300, "Si apre e lascia uscire le bolle", 0.6f, 0.985f, 14f, 11f),
+        Decor("castello", "Castello", 350, "Torri, bandiere e mattoncini", 0.14f, 0.965f, 24f, 30f),
+        Decor("nave", "Nave affondata", 500, "Relitto con albero e oblò", 0.66f, 0.92f, 34f, 22f, back = true),
     )
 
     fun byId(id: String): Species = all.firstOrNull { it.id == id } ?: all[0]
+    fun decor(id: String): Decor? = decorAll.firstOrNull { it.id == id }
+    fun rareFor(w: Water): String = if (w == Water.FRESH) "arcobaleno" else "rosa"
 }
 
 class Fish(val id: Long, val speciesId: String) {
@@ -78,16 +166,28 @@ class Fish(val id: Long, val speciesId: String) {
 
 class Egg(val speciesId: String, var remaining: Float)
 
-class Game {
-    var coins = 300
+class Tank(val def: TankDef) {
+    var unlocked = def.price == 0
     val fish = mutableListOf<Fish>()
     val eggs = mutableListOf<Egg>()
-    val discovered = mutableSetOf<String>()
     val decor = mutableSetOf<String>()
-    val claimed = mutableSetOf<String>()
     var pollution = 0.1f
     var glass = 0.1f
     var filter = 1
+
+    fun quality(): Float = (1f - (pollution * 0.9f + glass * 0.1f)).coerceIn(0f, 1f)
+    fun plants(): Int = decor.sumOf { Catalog.decor(it)?.plant ?: 0 }
+    fun accepts(sp: Species): Boolean = def.kind == TankKind.MIXED || sp.water.name == def.kind.name
+    fun acceptsDecor(d: Decor): Boolean = d.water == null || def.kind == TankKind.MIXED || d.water.name == def.kind.name
+    fun full(): Boolean = fish.size >= def.capacity
+}
+
+class Game {
+    var coins = 300
+    val tanks = Catalog.tanks.map { Tank(it) }
+    var current = 0
+    val discovered = mutableSetOf<String>()
+    val claimed = mutableSetOf<String>()
     var coinFrac = 0f
     var nextId = 1L
     var lastStepMs = System.currentTimeMillis()
@@ -98,40 +198,47 @@ class Game {
     var eventTimer = 600f
     val events = ArrayList<String>()
 
-    fun quality(): Float = (1f - (pollution * 0.9f + glass * 0.1f)).coerceIn(0f, 1f)
-    fun plants(): Int = if ("pianta" in decor) 3 else 0
+    /** Ritmo della simulazione (impostazioni): 1 normale, 0.5 rilassato. Non viene salvato. */
+    var pace = 1f
 
-    fun addFish(speciesId: String, adult: Boolean): Fish {
+    val tank: Tank get() = tanks[current]
+    val fish: MutableList<Fish> get() = tank.fish
+    val eggs: MutableList<Egg> get() = tank.eggs
+
+    fun quality(): Float = tank.quality()
+    fun plants(): Int = tank.plants()
+
+    fun addFish(t: Tank, speciesId: String, adult: Boolean): Fish {
         val f = Fish(nextId++, speciesId)
         f.age = if (adult) Catalog.ADULT_AGE + 60f else 0f
+        if (f.species.bottom) f.y = 0.8f + Random.nextFloat() * 0.12f
         f.tx = f.x
         f.ty = f.y
-        fish.add(f)
+        t.fish.add(f)
         discovered.add(speciesId)
         return f
     }
 
-    /** Avanza la simulazione di dt secondi di gioco. */
-    fun step(dt: Float, offline: Boolean) {
-        val n = fish.size
-        val territorial = fish.count { it.species.temper == Temper.TERRITORIAL }
+    private fun stepTank(t: Tank, dt: Float): Float {
+        val n = t.fish.size
+        val territorial = t.fish.count { it.species.temper == Temper.TERRITORIAL }
         var income = 0f
-        for (f in fish) {
+        for (f in t.fish) {
             f.age += dt
-            f.hunger = min(1f, f.hunger + dt / 2400f)
-            var target = 1f - f.hunger * 0.5f - pollution * 0.8f - glass * 0.1f
-            if (n > Catalog.CAPACITY) target -= 0.2f
+            f.hunger = min(1f, f.hunger + dt / 2400f * pace)
+            var target = 1f - f.hunger * 0.5f - t.pollution * 0.8f - t.glass * 0.1f
+            if (n > t.def.capacity) target -= 0.2f
             when (f.species.temper) {
                 Temper.TERRITORIAL -> if (territorial > 1) target -= 0.25f
                 Temper.SHY -> if (n > 8) target -= 0.15f
-                Temper.SOCIABLE -> if (fish.count { it.speciesId == f.speciesId } < 2) target -= 0.1f
+                Temper.SOCIABLE -> if (t.fish.count { it.speciesId == f.speciesId } < 2) target -= 0.1f
             }
             if (f.sick) target -= 0.3f
             target = target.coerceIn(0f, 1f)
             f.happiness += (target - f.happiness) * min(1f, dt * 0.02f)
             if (!f.sick) {
-                val risk = max(0f, pollution - 0.5f) + max(0f, f.hunger - 0.8f)
-                if (risk > 0f && Random.nextFloat() < risk * dt * 0.0004f) f.sick = true
+                val risk = max(0f, t.pollution - 0.5f) + max(0f, f.hunger - 0.8f)
+                if (risk > 0f && Random.nextFloat() < risk * dt * 0.0004f * pace) f.sick = true
                 f.health = min(1f, f.health + dt * 0.0003f)
             } else {
                 f.health = max(0.15f, f.health - dt * 0.0002f)
@@ -140,9 +247,29 @@ class Game {
             income += f.happiness * 0.004f * (1 + f.species.rarity) * grown
         }
 
-        pollution += (n * 0.0000025f * (1f + glass * 0.5f) - filter * 0.000004f - plants() * 0.0000025f) * dt
-        pollution = pollution.coerceIn(0f, 1f)
-        glass = min(1f, glass + dt * 0.00002f)
+        t.pollution += (n * 0.0000025f * (1f + t.glass * 0.5f) * pace - t.filter * 0.000004f - t.plants() * 0.0000025f) * dt
+        t.pollution = t.pollution.coerceIn(0f, 1f)
+        t.glass = min(1f, t.glass + dt * 0.00002f * pace)
+
+        val iter = t.eggs.iterator()
+        while (iter.hasNext()) {
+            val e = iter.next()
+            e.remaining -= dt
+            if (e.remaining <= 0f) {
+                iter.remove()
+                val baby = addFish(t, e.speciesId, false)
+                baby.hunger = 0.2f
+                mHatch++
+                events.add("${t.def.name}: è nato un pesciolino, ${baby.species.name}!")
+            }
+        }
+        return income
+    }
+
+    /** Avanza la simulazione di dt secondi di gioco, in tutte le vasche sbloccate. */
+    fun step(dt: Float, offline: Boolean) {
+        var income = 0f
+        for (t in tanks) if (t.unlocked) income += stepTank(t, dt)
 
         coinFrac += income * dt
         if (coinFrac >= 1f) {
@@ -151,23 +278,10 @@ class Game {
             coinFrac -= whole
         }
 
-        val iter = eggs.iterator()
-        while (iter.hasNext()) {
-            val e = iter.next()
-            e.remaining -= dt
-            if (e.remaining <= 0f) {
-                iter.remove()
-                val baby = addFish(e.speciesId, false)
-                baby.hunger = 0.2f
-                mHatch++
-                events.add("È nato un pesciolino: ${baby.species.name}!")
-            }
-        }
-
         eventTimer -= dt
         if (eventTimer <= 0f) {
             eventTimer = 900f + Random.nextFloat() * 900f
-            if (n > 0 && !offline) {
+            if (tanks.any { it.fish.isNotEmpty() } && !offline) {
                 val tip = 20 + Random.nextInt(60)
                 coins += tip
                 events.add("Un visitatore ha lasciato $tip monete")
@@ -197,25 +311,47 @@ class Game {
         }
     }
 
+    fun select(i: Int) {
+        if (i in tanks.indices && tanks[i].unlocked) current = i
+    }
+
+    fun unlockTank(i: Int): Boolean {
+        val t = tanks.getOrNull(i) ?: return false
+        if (t.unlocked) return false
+        if (coins < t.def.price) {
+            events.add("Monete insufficienti")
+            return false
+        }
+        coins -= t.def.price
+        t.unlocked = true
+        current = i
+        events.add("Nuova vasca: ${t.def.name} (${t.def.kind.label})")
+        return true
+    }
+
     fun feed() {
         if (fish.isEmpty()) return
         for (f in fish) f.hunger = max(0f, f.hunger - 0.7f)
-        pollution = min(1f, pollution + 0.004f * fish.size)
+        tank.pollution = min(1f, tank.pollution + 0.004f * fish.size)
         mFeed++
     }
 
     fun clean() {
-        glass = 0f
+        tank.glass = 0f
         mClean++
     }
 
     fun changeWater() {
-        pollution *= 0.75f
+        tank.pollution *= 0.75f
     }
 
     fun buyFish(id: String): Boolean {
         val sp = Catalog.byId(id)
-        if (fish.size >= Catalog.CAPACITY) {
+        if (!tank.accepts(sp)) {
+            events.add("${sp.name} vive in ${sp.water.label.lowercase()}")
+            return false
+        }
+        if (tank.full()) {
             events.add("La vasca è piena")
             return false
         }
@@ -224,32 +360,32 @@ class Game {
             return false
         }
         coins -= sp.price
-        addFish(id, true)
+        addFish(tank, id, true)
         return true
     }
 
     fun buyDecor(id: String): Boolean {
-        val d = Catalog.decorAll.first { it.id == id }
-        if (id in decor) return false
+        val d = Catalog.decor(id) ?: return false
+        if (id in tank.decor || !tank.acceptsDecor(d)) return false
         if (coins < d.price) {
             events.add("Monete insufficienti")
             return false
         }
         coins -= d.price
-        decor.add(id)
+        tank.decor.add(id)
         return true
     }
 
-    fun filterCost(): Int = 200 * filter
+    fun filterCost(): Int = 200 * tank.filter
 
     fun upgradeFilter(): Boolean {
-        if (filter >= Catalog.MAX_FILTER) return false
+        if (tank.filter >= Catalog.MAX_FILTER) return false
         if (coins < filterCost()) {
             events.add("Monete insufficienti")
             return false
         }
         coins -= filterCost()
-        filter++
+        tank.filter++
         return true
     }
 
@@ -284,7 +420,8 @@ class Game {
     fun startBreeding(a: Fish, b: Fish) {
         if (!canBreed(a, b)) return
         coins -= Catalog.BREED_COST
-        val child = if (Random.nextFloat() < 0.08f) "rosa" else if (Random.nextBoolean()) a.speciesId else b.speciesId
+        val child = if (Random.nextFloat() < 0.08f) Catalog.rareFor(a.species.water)
+        else if (Random.nextBoolean()) a.speciesId else b.speciesId
         eggs.add(Egg(child, Catalog.EGG_TIME))
     }
 
@@ -297,10 +434,9 @@ class Game {
 
     fun toJson(): String {
         val o = JSONObject()
+        o.put("v", 2)
         o.put("coins", coins)
-        o.put("pollution", pollution.toDouble())
-        o.put("glass", glass.toDouble())
-        o.put("filter", filter)
+        o.put("current", current)
         o.put("coinFrac", coinFrac.toDouble())
         o.put("nextId", nextId)
         o.put("lastStepMs", lastStepMs)
@@ -310,41 +446,30 @@ class Game {
         o.put("mHatch", mHatch)
         o.put("eventTimer", eventTimer.toDouble())
         o.put("discovered", JSONArray(discovered.toList()))
-        o.put("decor", JSONArray(decor.toList()))
         o.put("claimed", JSONArray(claimed.toList()))
-        val fa = JSONArray()
-        for (f in fish) {
-            val j = JSONObject()
-            j.put("id", f.id)
-            j.put("sp", f.speciesId)
-            j.put("x", f.x.toDouble())
-            j.put("y", f.y.toDouble())
-            j.put("happy", f.happiness.toDouble())
-            j.put("health", f.health.toDouble())
-            j.put("hunger", f.hunger.toDouble())
-            j.put("age", f.age.toDouble())
-            j.put("fav", f.favorite)
-            j.put("sick", f.sick)
-            fa.put(j)
+        val ta = JSONArray()
+        for (t in tanks) {
+            val tj = JSONObject()
+            tj.put("unlocked", t.unlocked)
+            tj.put("pollution", t.pollution.toDouble())
+            tj.put("glass", t.glass.toDouble())
+            tj.put("filter", t.filter)
+            tj.put("decor", JSONArray(t.decor.toList()))
+            tj.put("fish", fishJson(t.fish))
+            tj.put("eggs", eggsJson(t.eggs))
+            ta.put(tj)
         }
-        o.put("fish", fa)
-        val ea = JSONArray()
-        for (e in eggs) {
-            val j = JSONObject()
-            j.put("sp", e.speciesId)
-            j.put("rem", e.remaining.toDouble())
-            ea.put(j)
-        }
-        o.put("eggs", ea)
+        o.put("tanks", ta)
         return o.toString()
     }
 
     companion object {
         fun newGame(): Game {
             val g = Game()
-            g.addFish("pagliaccio", true)
-            g.addFish("pagliaccio", true)
-            g.addFish("neon", true)
+            val t = g.tanks[0]
+            g.addFish(t, "pagliaccio", true)
+            g.addFish(t, "pagliaccio", true)
+            g.addFish(t, "neon", true)
             return g
         }
 
@@ -353,13 +478,67 @@ class Game {
             return (0 until a.length()).map { a.getString(it) }
         }
 
+        private fun fishJson(list: List<Fish>): JSONArray {
+            val fa = JSONArray()
+            for (f in list) {
+                val j = JSONObject()
+                j.put("id", f.id)
+                j.put("sp", f.speciesId)
+                j.put("x", f.x.toDouble())
+                j.put("y", f.y.toDouble())
+                j.put("happy", f.happiness.toDouble())
+                j.put("health", f.health.toDouble())
+                j.put("hunger", f.hunger.toDouble())
+                j.put("age", f.age.toDouble())
+                j.put("fav", f.favorite)
+                j.put("sick", f.sick)
+                fa.put(j)
+            }
+            return fa
+        }
+
+        private fun eggsJson(list: List<Egg>): JSONArray {
+            val ea = JSONArray()
+            for (e in list) {
+                val j = JSONObject()
+                j.put("sp", e.speciesId)
+                j.put("rem", e.remaining.toDouble())
+                ea.put(j)
+            }
+            return ea
+        }
+
+        private fun readFish(fa: JSONArray?, into: MutableList<Fish>) {
+            if (fa == null) return
+            for (i in 0 until fa.length()) {
+                val j = fa.getJSONObject(i)
+                val f = Fish(j.getLong("id"), j.getString("sp"))
+                f.x = j.optDouble("x", 0.5).toFloat()
+                f.y = j.optDouble("y", 0.4).toFloat()
+                f.tx = f.x
+                f.ty = f.y
+                f.happiness = j.optDouble("happy", 0.8).toFloat()
+                f.health = j.optDouble("health", 1.0).toFloat()
+                f.hunger = j.optDouble("hunger", 0.2).toFloat()
+                f.age = j.optDouble("age", 0.0).toFloat()
+                f.favorite = j.optBoolean("fav", false)
+                f.sick = j.optBoolean("sick", false)
+                into.add(f)
+            }
+        }
+
+        private fun readEggs(ea: JSONArray?, into: MutableList<Egg>) {
+            if (ea == null) return
+            for (i in 0 until ea.length()) {
+                val j = ea.getJSONObject(i)
+                into.add(Egg(j.getString("sp"), j.optDouble("rem", 60.0).toFloat()))
+            }
+        }
+
         fun fromJson(s: String): Game {
             val o = JSONObject(s)
             val g = Game()
             g.coins = o.optInt("coins", 300)
-            g.pollution = o.optDouble("pollution", 0.1).toFloat()
-            g.glass = o.optDouble("glass", 0.1).toFloat()
-            g.filter = o.optInt("filter", 1)
             g.coinFrac = o.optDouble("coinFrac", 0.0).toFloat()
             g.nextId = o.optLong("nextId", 1L)
             g.lastStepMs = o.optLong("lastStepMs", System.currentTimeMillis())
@@ -369,33 +548,32 @@ class Game {
             g.mHatch = o.optInt("mHatch", 0)
             g.eventTimer = o.optDouble("eventTimer", 600.0).toFloat()
             g.discovered.addAll(strings(o.optJSONArray("discovered")))
-            g.decor.addAll(strings(o.optJSONArray("decor")))
             g.claimed.addAll(strings(o.optJSONArray("claimed")))
-            val fa = o.optJSONArray("fish")
-            if (fa != null) {
-                for (i in 0 until fa.length()) {
-                    val j = fa.getJSONObject(i)
-                    val f = Fish(j.getLong("id"), j.getString("sp"))
-                    f.x = j.optDouble("x", 0.5).toFloat()
-                    f.y = j.optDouble("y", 0.4).toFloat()
-                    f.tx = f.x
-                    f.ty = f.y
-                    f.happiness = j.optDouble("happy", 0.8).toFloat()
-                    f.health = j.optDouble("health", 1.0).toFloat()
-                    f.hunger = j.optDouble("hunger", 0.2).toFloat()
-                    f.age = j.optDouble("age", 0.0).toFloat()
-                    f.favorite = j.optBoolean("fav", false)
-                    f.sick = j.optBoolean("sick", false)
-                    g.fish.add(f)
+            val ta = o.optJSONArray("tanks")
+            if (ta == null) {
+                // salvataggio della 0.1: una sola vasca, dati alla radice
+                val t = g.tanks[0]
+                t.pollution = o.optDouble("pollution", 0.1).toFloat()
+                t.glass = o.optDouble("glass", 0.1).toFloat()
+                t.filter = o.optInt("filter", 1)
+                t.decor.addAll(strings(o.optJSONArray("decor")))
+                readFish(o.optJSONArray("fish"), t.fish)
+                readEggs(o.optJSONArray("eggs"), t.eggs)
+            } else {
+                for (i in 0 until minOf(ta.length(), g.tanks.size)) {
+                    val tj = ta.getJSONObject(i)
+                    val t = g.tanks[i]
+                    t.unlocked = tj.optBoolean("unlocked", t.unlocked) || i == 0
+                    t.pollution = tj.optDouble("pollution", 0.1).toFloat()
+                    t.glass = tj.optDouble("glass", 0.1).toFloat()
+                    t.filter = tj.optInt("filter", 1)
+                    t.decor.addAll(strings(tj.optJSONArray("decor")))
+                    readFish(tj.optJSONArray("fish"), t.fish)
+                    readEggs(tj.optJSONArray("eggs"), t.eggs)
                 }
             }
-            val ea = o.optJSONArray("eggs")
-            if (ea != null) {
-                for (i in 0 until ea.length()) {
-                    val j = ea.getJSONObject(i)
-                    g.eggs.add(Egg(j.getString("sp"), j.optDouble("rem", 60.0).toFloat()))
-                }
-            }
+            g.current = o.optInt("current", 0).coerceIn(0, g.tanks.size - 1)
+            if (!g.tanks[g.current].unlocked) g.current = 0
             return g
         }
     }

@@ -14,6 +14,45 @@ import kotlinx.coroutines.launch
 class GameViewModel(app: Application) : AndroidViewModel(app) {
     private val prefs = app.getSharedPreferences("mlaquarium", 0)
 
+    // ---------------------------------------------------------------- impostazioni
+    /** 0 = segue l'ora reale, 1 = sempre giorno, 2 = sempre notte. */
+    var dayMode by mutableIntStateOf(prefs.getInt("set_dayMode", 0))
+        private set
+    var effects by mutableStateOf(prefs.getBoolean("set_effects", true))
+        private set
+    var haptics by mutableStateOf(prefs.getBoolean("set_haptics", true))
+        private set
+    var offlineProgress by mutableStateOf(prefs.getBoolean("set_offline", true))
+        private set
+    var relaxed by mutableStateOf(prefs.getBoolean("set_relaxed", false))
+        private set
+    var fahrenheit by mutableStateOf(prefs.getBoolean("set_fahrenheit", false))
+        private set
+    var keepScreenOn by mutableStateOf(prefs.getBoolean("set_screenOn", false))
+        private set
+
+    fun updateDayMode(v: Int) { dayMode = v; prefs.edit().putInt("set_dayMode", v).apply() }
+    fun updateEffects(v: Boolean) { effects = v; prefs.edit().putBoolean("set_effects", v).apply() }
+    fun updateHaptics(v: Boolean) { haptics = v; prefs.edit().putBoolean("set_haptics", v).apply() }
+    fun updateOffline(v: Boolean) { offlineProgress = v; prefs.edit().putBoolean("set_offline", v).apply() }
+    fun updateRelaxed(v: Boolean) {
+        relaxed = v
+        game.pace = if (v) 0.5f else 1f
+        prefs.edit().putBoolean("set_relaxed", v).apply()
+    }
+    fun updateFahrenheit(v: Boolean) { fahrenheit = v; prefs.edit().putBoolean("set_fahrenheit", v).apply() }
+    fun updateScreenOn(v: Boolean) { keepScreenOn = v; prefs.edit().putBoolean("set_screenOn", v).apply() }
+
+    fun night(): Float = when (dayMode) {
+        1 -> 0f
+        2 -> 1f
+        else -> nightAmount(currentHour())
+    }
+
+    fun temp(c: Float): String =
+        if (fahrenheit) "%.1f °F".format(c * 9f / 5f + 32f) else "%.1f °C".format(c)
+
+    // ---------------------------------------------------------------- partita
     var game: Game = load()
         private set
     var tick by mutableIntStateOf(0)
@@ -22,6 +61,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         private set
 
     init {
+        game.pace = if (relaxed) 0.5f else 1f
         tickNow()
         viewModelScope.launch {
             var n = 0
@@ -46,7 +86,8 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     /** Aggiorna la simulazione usando l'orologio reale (copre anche il tempo ad app chiusa). */
     fun tickNow() {
         val now = System.currentTimeMillis()
-        val dt = ((now - game.lastStepMs) / 1000f).coerceAtLeast(0f)
+        var dt = ((now - game.lastStepMs) / 1000f).coerceAtLeast(0f)
+        if (!offlineProgress && dt > 5f) dt = 1f
         game.lastStepMs = now
         if (dt > 0f) game.advance(dt)
         game.checkDay()
@@ -76,6 +117,14 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         prefs.edit().putString("game", game.toJson()).apply()
     }
 
+    fun newGame() {
+        game = Game.newGame()
+        game.pace = if (relaxed) 0.5f else 1f
+        save()
+        tick++
+        toast = "Nuova partita iniziata"
+    }
+
     fun exportTo(uri: Uri) {
         try {
             getApplication<Application>().contentResolver.openOutputStream(uri)?.use {
@@ -93,6 +142,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
                 it.readBytes().toString(Charsets.UTF_8)
             } ?: return
             game = Game.fromJson(text)
+            game.pace = if (relaxed) 0.5f else 1f
             game.lastStepMs = System.currentTimeMillis()
             save()
             tick++

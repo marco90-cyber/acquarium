@@ -14,16 +14,19 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -39,6 +42,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.text.font.FontWeight
@@ -53,15 +58,20 @@ fun TankScreen(
     onFish: (Long) -> Unit,
     onShop: () -> Unit,
     onMissions: () -> Unit,
-    onExport: () -> Unit,
-    onImport: () -> Unit,
+    onSettings: () -> Unit,
 ) {
     @Suppress("UNUSED_VARIABLE") val tickRead = vm.tick
     val g = vm.game
     val food = remember { ArrayList<FloatArray>() }
     var frame by remember { mutableLongStateOf(0L) }
     var boxSize by remember { mutableStateOf(IntSize.Zero) }
-    var menu by remember { mutableStateOf(false) }
+    var unlockAsk by remember { mutableStateOf<Int?>(null) }
+    val haptic = LocalHapticFeedback.current
+    fun buzz() {
+        if (vm.haptics) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+    }
+    val tank = g.tank
+    LaunchedEffect(g.current) { food.clear() }
 
     LaunchedEffect(vm) {
         var last = 0L
@@ -69,7 +79,7 @@ fun TankScreen(
             androidx.compose.runtime.withFrameNanos { now ->
                 if (last != 0L) {
                     val dt = ((now - last) / 1_000_000_000f).coerceAtMost(0.05f)
-                    updateFish(vm.game, dt, nightAmount(currentHour()))
+                    updateFish(vm.game.tank, dt, vm.night())
                     val iter = food.iterator()
                     while (iter.hasNext()) {
                         val p = iter.next()
@@ -95,23 +105,45 @@ fun TankScreen(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Column {
-                Text("Vasca 1", color = C.ink, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold)
-                Text("Acqua dolce · 120 L", color = C.sub, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Column(Modifier.weight(1f)) {
+                Text(tank.def.name, color = C.ink, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold)
+                Text("${tank.def.kind.label} · ${tank.def.liters} L", color = C.sub, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onMissions) {
                     Icon(Icons.Default.Check, contentDescription = "Missioni", tint = C.chipFg)
                 }
                 CoinPill(g.coins)
-                Box {
-                    IconButton(onClick = { menu = true }) {
-                        Icon(Icons.Default.MoreVert, contentDescription = "Altro", tint = C.ink)
+                IconButton(onClick = onSettings) {
+                    Icon(Icons.Default.Settings, contentDescription = "Impostazioni", tint = C.ink)
+                }
+            }
+        }
+
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (t in g.tanks) {
+                val sel = t.def.index == g.current
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(if (sel) C.chipBg else Color.White)
+                        .clickable {
+                            if (t.unlocked) vm.act { select(t.def.index) } else unlockAsk = t.def.index
+                        }
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (!t.unlocked) {
+                            Icon(Icons.Default.Lock, contentDescription = null, tint = C.sub, modifier = Modifier.size(14.dp))
+                            Spacer(Modifier.width(4.dp))
+                        }
+                        Text(t.def.name, color = if (sel) C.chipFg else C.ink, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
                     }
-                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                        DropdownMenuItem(text = { Text("Esporta backup") }, onClick = { menu = false; onExport() })
-                        DropdownMenuItem(text = { Text("Importa backup") }, onClick = { menu = false; onImport() })
-                    }
+                    Text(
+                        if (t.unlocked) "${t.def.kind.short} · ${t.fish.size} pesci" else money(t.def.price) + " monete",
+                        color = C.sub, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+                    )
                 }
             }
         }
@@ -126,7 +158,7 @@ fun TankScreen(
                     detectTapGestures { off ->
                         val w = boxSize.width.toFloat()
                         val h = boxSize.height.toFloat()
-                        val best = vm.game.fish.minByOrNull { f ->
+                        val best = vm.game.tank.fish.minByOrNull { f ->
                             val dx = off.x - fishX(f, w)
                             val dy = off.y - fishY(f, h)
                             dx * dx + dy * dy
@@ -135,14 +167,17 @@ fun TankScreen(
                             val dx = off.x - fishX(best, w)
                             val dy = off.y - fishY(best, h)
                             val r = fishLength(best, w) * 0.8f + 24f
-                            if (dx * dx + dy * dy < r * r) onFish(best.id)
+                            if (dx * dx + dy * dy < r * r) {
+                                buzz()
+                                onFish(best.id)
+                            }
                         }
                     }
                 },
         ) {
             Canvas(Modifier.fillMaxSize()) {
                 val t = frame / 1_000_000_000f
-                drawTank(vm.game, t, nightAmount(currentHour()), food)
+                drawTank(vm.game.tank, t, vm.night(), food, vm.effects)
             }
         }
 
@@ -155,18 +190,40 @@ fun TankScreen(
                 else -> "Sporca" to C.sellFg
             }
             InfoChip("Acqua", qText, qColor)
-            InfoChip("Temp.", "25 °C", C.ink)
-            InfoChip("Pesci", "${g.fish.size} su ${Catalog.CAPACITY}", C.ink)
+            InfoChip("Temp.", vm.temp(tank.def.temp + tank.pollution * 1.5f), C.ink)
+            InfoChip("Pesci", "${g.fish.size} su ${tank.def.capacity}", C.ink)
         }
 
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             ActionButton("Mangime", C.coinBg, {
                 repeat(14) { food.add(floatArrayOf(0.08f + Random.nextFloat() * 0.84f, Random.nextFloat() * 0.05f)) }
+                buzz()
                 vm.act { feed() }
             }) { FoodIcon() }
-            ActionButton("Pulisci", C.chipBg, { vm.act { clean() } }) { SparkleIcon() }
+            ActionButton("Pulisci", C.chipBg, { buzz(); vm.act { clean() } }) { SparkleIcon() }
             ActionButton("Negozio", C.sellBg, onShop) { BagIcon() }
         }
+    }
+
+    unlockAsk?.let { i ->
+        val t = g.tanks[i]
+        AlertDialog(
+            onDismissRequest = { unlockAsk = null },
+            title = { Text("Sbloccare ${t.def.name}?") },
+            text = {
+                Text(
+                    "Nuova vasca ${t.def.kind.label.lowercase()} da ${t.def.liters} L, fino a ${t.def.capacity} pesci. " +
+                        "Costa ${money(t.def.price)} monete (ne hai ${money(g.coins)}).",
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = { unlockAsk = null; vm.act { unlockTank(i) } },
+                    enabled = g.coins >= t.def.price,
+                ) { Text("Sblocca") }
+            },
+            dismissButton = { TextButton(onClick = { unlockAsk = null }) { Text("Annulla") } },
+        )
     }
 }
 

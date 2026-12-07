@@ -1,5 +1,6 @@
 package com.marco90.mlaquarium
 
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
@@ -30,6 +31,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -46,6 +48,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -58,6 +61,9 @@ fun App(vm: GameViewModel) {
     var fishId by remember { mutableStateOf<Long?>(null) }
     var shop by remember { mutableStateOf(false) }
     var missions by remember { mutableStateOf(false) }
+    var settings by rememberSaveable { mutableStateOf(false) }
+    val view = LocalView.current
+    SideEffect { view.keepScreenOn = vm.keepScreenOn }
     val host = remember { SnackbarHostState() }
 
     val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
@@ -73,6 +79,21 @@ fun App(vm: GameViewModel) {
             host.showSnackbar(toast)
             vm.clearToast()
         }
+    }
+
+    if (settings) {
+        BackHandler { settings = false }
+        Scaffold(containerColor = C.bg, snackbarHost = { SnackbarHost(host) }) { pad ->
+            Box(Modifier.fillMaxSize().padding(pad)) {
+                SettingsScreen(
+                    vm,
+                    onBack = { settings = false },
+                    onExport = { exporter.launch("MLAquarium-backup.json") },
+                    onImport = { importer.launch(arrayOf("application/json", "*/*")) },
+                )
+            }
+        }
+        return
     }
 
     Scaffold(
@@ -103,8 +124,7 @@ fun App(vm: GameViewModel) {
                     onFish = { fishId = it },
                     onShop = { shop = true },
                     onMissions = { missions = true },
-                    onExport = { exporter.launch("MLAquarium-backup.json") },
-                    onImport = { importer.launch(arrayOf("application/json", "*/*")) },
+                    onSettings = { settings = true },
                 )
                 1 -> WaterScreen(vm)
                 2 -> CollectionScreen(vm)
@@ -218,6 +238,7 @@ fun FishSheet(vm: GameViewModel, fishId: Long, onDismiss: () -> Unit) {
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Tag(sp.temper.label)
+                Tag(sp.water.short)
                 Tag(if (f.adult) "Adulto" else "Piccolo")
             }
             if (f.sick) {
@@ -277,6 +298,8 @@ fun ShopSheet(vm: GameViewModel, onDismiss: () -> Unit) {
     @Suppress("UNUSED_VARIABLE") val tickRead = vm.tick
     val g = vm.game
     var page by remember { mutableIntStateOf(0) }
+    var water by remember { mutableStateOf<Water?>(null) }
+    val t = g.tank
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = C.bg) {
         Column(
             Modifier
@@ -287,7 +310,10 @@ fun ShopSheet(vm: GameViewModel, onDismiss: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text("Negozio", color = C.ink, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
+                Column {
+                    Text("Negozio", color = C.ink, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
+                    Text("Per ${t.def.name} · ${t.def.kind.label}", color = C.sub, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                }
                 CoinPill(g.coins)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -295,42 +321,47 @@ fun ShopSheet(vm: GameViewModel, onDismiss: () -> Unit) {
                 ChoiceChip("Arredi", page == 1) { page = 1 }
             }
             if (page == 0) {
-                for (sp in Catalog.all.filter { it.inShop }) {
+                if (t.def.kind == TankKind.MIXED) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ChoiceChip("Tutti", water == null) { water = null }
+                        ChoiceChip("Dolce", water == Water.FRESH) { water = Water.FRESH }
+                        ChoiceChip("Salata", water == Water.SALT) { water = Water.SALT }
+                    }
+                }
+                val list = Catalog.all.filter { it.inShop && t.accepts(it) && (water == null || it.water == water) }
+                    .sortedBy { it.price }
+                for (sp in list) {
                     ShopRow(
                         title = sp.name,
-                        subtitle = sp.temper.label,
+                        subtitle = "${sp.water.short} · ${sp.temper.label}" + if (sp.rarity >= 3) " · raro" else "",
                         price = sp.price,
                         owned = false,
-                        enabled = g.coins >= sp.price && g.fish.size < Catalog.CAPACITY,
+                        enabled = g.coins >= sp.price && !t.full(),
                         onBuy = { vm.act { buyFish(sp.id) } },
                     ) {
                         Canvas(Modifier.size(84.dp, 52.dp)) {
-                            drawFish(sp, size.width / 2f, size.height / 2f, 58f, 1f, 0f)
+                            drawFish(sp, size.width / 2f, size.height / 2f, 58f * if (sp.shape == Shape.HORSE) 0.7f else 1f, 1f, 0f)
                         }
                     }
                 }
-                Text("Posti in vasca: ${g.fish.size} su ${Catalog.CAPACITY}", color = C.sub, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Text("Posti in vasca: ${t.fish.size} su ${t.def.capacity}", color = C.sub, fontSize = 13.sp, fontWeight = FontWeight.Bold)
             } else {
-                for (d in Catalog.decorAll) {
+                for (d in Catalog.decorAll.filter { t.acceptsDecor(it) }.sortedBy { it.price }) {
                     ShopRow(
                         title = d.name,
-                        subtitle = if (d.id == "pianta") "Tiene l'acqua più pulita" else "Decorazione",
+                        subtitle = d.desc,
                         price = d.price,
-                        owned = d.id in g.decor,
+                        owned = d.id in t.decor,
                         enabled = g.coins >= d.price,
                         onBuy = { vm.act { buyDecor(d.id) } },
                     ) {
-                        Canvas(Modifier.size(84.dp, 52.dp)) {
-                            val c = when (d.id) {
-                                "pianta" -> Color(0xFF3FA879)
-                                "conchiglia" -> Color(0xFFF2A7A0)
-                                "tronco" -> Color(0xFFA8764B)
-                                else -> Color(0xFF9C86C9)
-                            }
-                            drawRoundRect(c, Offset(size.width * 0.2f, size.height * 0.2f), androidx.compose.ui.geometry.Size(size.width * 0.6f, size.height * 0.6f), androidx.compose.ui.geometry.CornerRadius(14f))
-                        }
+                        Canvas(Modifier.size(84.dp, 60.dp)) { drawDecorPreview(d) }
                     }
                 }
+                Text(
+                    "Ogni vasca ha i suoi arredi. Coralli e anemoni solo in acqua salata o mista.",
+                    color = C.sub, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                )
             }
         }
     }

@@ -2,6 +2,9 @@
 
 Gioco Android rilassante: gestionale di un acquario. Kotlin + Jetpack Compose, tutto offline.
 
+- Tre vasche: Vasca 1 (mista), Fiume (acqua dolce) e Barriera (acqua salata)
+- 25 specie di pesci tra acqua dolce e salata, 16 arredi disegnati in dettaglio
+- Impostazioni: giorno/notte, effetti, ritmo rilassato, tempo offline, vibrazione, °C/°F, backup
 - Vasca animata con ciclo giorno/notte, pesci con carattere (socievole, timido, territoriale)
 - Qualità dell'acqua, filtro, piante, malattie e cure (nessun game over)
 - Negozio di pesci e arredi, vendita dei pesci (con stella "tienilo")

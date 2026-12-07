@@ -67,8 +67,9 @@ fun ScreenHeader(title: String, sub: String, coins: Int) {
 fun WaterScreen(vm: GameViewModel) {
     @Suppress("UNUSED_VARIABLE") val tickRead = vm.tick
     val g = vm.game
+    val t = g.tank
     val q = g.quality()
-    val p = g.pollution
+    val p = t.pollution
     Column(
         Modifier
             .fillMaxSize()
@@ -76,7 +77,7 @@ fun WaterScreen(vm: GameViewModel) {
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        ScreenHeader("Acqua", "Vasca 1 · controlli", g.coins)
+        ScreenHeader("Acqua", "${t.def.name} · ${t.def.kind.label}", g.coins)
 
         Panel {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -121,12 +122,17 @@ fun WaterScreen(vm: GameViewModel) {
 
         Panel {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                val temp = 24.5f + p * 1.5f
-                val ph = 7.3f - p
+                val temp = t.def.temp + p * 1.5f
+                val ph = t.def.ph - p
                 val ammonia = p * 0.5f
                 val nitrates = p * 60f
-                Meter("Temperatura", "%.1f °C".format(temp), (temp - 20f) / 10f, 0.4f, 0.7f)
-                Meter("pH", "%.1f".format(ph), (ph - 5.5f) / 3f, 0.367f, 0.7f)
+                Meter("Temperatura", vm.temp(temp), (temp - 20f) / 10f, 0.4f, 0.7f)
+                val phIdeal = (t.def.ph - 0.4f - 5.5f) / 4f
+                Meter("pH", "%.1f".format(ph), (ph - 5.5f) / 4f, phIdeal, phIdeal + 0.2f)
+                if (t.def.kind != TankKind.FRESH) {
+                    val sal = 1.025f - p * 0.004f
+                    Meter("Salinità", "%.3f".format(sal), (sal - 1.015f) / 0.015f, 0.47f, 0.8f)
+                }
                 Meter("Ammoniaca", "%.2f ppm".format(ammonia), ammonia, 0f, 0.25f)
                 Meter("Nitrati", "%.0f ppm".format(nitrates), nitrates / 80f, 0f, 0.31f)
             }
@@ -153,13 +159,13 @@ fun WaterScreen(vm: GameViewModel) {
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Column(Modifier.weight(1f)) {
-                    Text("Filtro · livello ${g.filter}", color = C.ink, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
+                    Text("Filtro · livello ${t.filter}", color = C.ink, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
                     Text(
                         if (g.plants() > 0) "Piante: ${g.plants()} nella vasca" else "Nessuna pianta: ne trovi una nel negozio",
                         color = C.sub, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
                     )
                 }
-                if (g.filter < Catalog.MAX_FILTER) {
+                if (t.filter < Catalog.MAX_FILTER) {
                     PillButton("Migliora · ${money(g.filterCost())}", { vm.act { upgradeFilter() } }, container = C.coinBg, content = C.coinFg)
                 } else {
                     Text("Massimo", color = C.greenFg, fontWeight = FontWeight.ExtraBold)
@@ -180,6 +186,8 @@ fun CollectionScreen(vm: GameViewModel) {
         when (filter) {
             1 -> it.id in g.discovered
             2 -> it.rarity >= 3
+            3 -> it.water == Water.FRESH
+            4 -> it.water == Water.SALT
             else -> true
         }
     }
@@ -209,16 +217,18 @@ fun CollectionScreen(vm: GameViewModel) {
                         )
                     }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     ChoiceChip("Tutti", filter == 0) { filter = 0 }
                     ChoiceChip("Scoperte", filter == 1) { filter = 1 }
+                    ChoiceChip("Dolce", filter == 3) { filter = 3 }
+                    ChoiceChip("Salata", filter == 4) { filter = 4 }
                     ChoiceChip("Rare", filter == 2) { filter = 2 }
                 }
             }
         }
         items(list) { sp ->
             val known = sp.id in g.discovered
-            val owned = g.fish.count { it.speciesId == sp.id }
+            val owned = g.tanks.sumOf { t -> t.fish.count { it.speciesId == sp.id } }
             Column(
                 Modifier
                     .clip(RoundedCornerShape(20.dp))
@@ -235,7 +245,7 @@ fun CollectionScreen(vm: GameViewModel) {
                     contentAlignment = Alignment.Center,
                 ) {
                     Canvas(Modifier.size(110.dp, 64.dp)) {
-                        drawFish(sp, size.width / 2f, size.height / 2f, 70f, 1f, 0f, silhouette = !known)
+                        drawFish(sp, size.width / 2f, size.height / 2f, if (sp.shape == Shape.HORSE) 48f else 70f, 1f, 0f, silhouette = !known)
                     }
                 }
                 Column(Modifier.padding(horizontal = 4.dp, vertical = 2.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -245,10 +255,10 @@ fun CollectionScreen(vm: GameViewModel) {
                             for (i in 0 until 3) {
                                 Box(Modifier.size(8.dp).clip(CircleShape).background(if (i < sp.rarity) C.amber else Color(0xFFCFD8DC)))
                             }
-                            Text("  ${sp.temper.label} · $owned in vasca", color = C.sub, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            Text("  ${sp.water.short} · $owned in vasca", color = C.sub, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                         }
                     } else {
-                        Text("Bloccato", color = C.sub, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Text("Bloccato · ${sp.water.short}", color = C.sub, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -274,7 +284,7 @@ fun BreedingScreen(vm: GameViewModel) {
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        ScreenHeader("Allevamento", "Varianti e nuove nascite", g.coins)
+        ScreenHeader("Allevamento", "${g.tank.def.name} · varianti e nascite", g.coins)
 
         Panel {
             Text("Coppia in riproduzione", color = C.ink, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
@@ -320,7 +330,7 @@ fun BreedingScreen(vm: GameViewModel) {
                     Variant(a.species, "46%", false)
                     Variant(b.species, "46%", false)
                 }
-                Variant(Catalog.byId("rosa"), "8%", true)
+                Variant(Catalog.byId(Catalog.rareFor(a.species.water)), "8%", true)
             }
         }
 
