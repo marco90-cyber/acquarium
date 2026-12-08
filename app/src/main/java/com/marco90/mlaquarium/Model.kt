@@ -410,7 +410,7 @@ class Game {
 
         t.pollution += (n * 0.0000025f * (1f + t.glass * 0.5f) * pace - t.filter * 0.000004f - t.plants() * 0.0000025f) * dt
         t.pollution = t.pollution.coerceIn(0f, 1f)
-        t.glass = min(1f, t.glass + dt * 0.00004f * pace)
+        t.glass = min(1f, t.glass + dt * 0.00012f * pace)
 
         // riproduzione spontanea: coppie adulte, sane e felici della stessa specie
         if (autoBreed && t.eggs.size < 2 && t.fish.size + t.eggs.size < t.def.capacity && t.quality() > 0.55f) {

@@ -312,7 +312,12 @@ fun TankScreen(
                 else -> "Sporca" to C.sellFg
             }
             InfoChip("Acqua", qText, qColor)
-            InfoChip("Temp.", vm.temp(tank.def.temp + tank.pollution * 1.5f), C.ink)
+            val gl = tank.glass
+            InfoChip(
+                "Vetro",
+                when { gl < 0.12f -> "Pulito"; gl < 0.35f -> "Opaco"; else -> "Sporco" },
+                when { gl < 0.12f -> C.greenFg; gl < 0.35f -> C.ink; else -> C.sellFg },
+            )
             InfoChip("Pesci", "${g.fish.size} su ${tank.def.capacity}", C.ink)
         }
 
@@ -324,7 +329,9 @@ fun TankScreen(
                 buzz()
                 vm.act { feed() }
             }) { FoodIcon() }
-            ActionButton(if (cleaning) "Strofina!" else "Pulisci", C.chipBg, {
+            ActionButton(
+                when { cleaning -> "Strofina!"; tank.glass >= 0.35f -> "Pulisci!"; else -> "Pulisci" },
+                if (tank.glass >= 0.35f && !cleaning) Color(0xFFFFE08A) else C.chipBg, {
                 buzz()
                 if (cleaning) {
                     cleaning = false

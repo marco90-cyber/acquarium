@@ -1285,23 +1285,25 @@ private fun DrawScope.drawDivider(w: Float, h: Float, night: Float) {
 }
 
 private fun DrawScope.drawGlassDirt(g: Float) {
-    if (g <= 0.04f) return
+    if (g <= 0.03f) return
     val w = size.width
     val h = size.height
+    // curva: anche poco sporco si vede subito
+    val v = kotlin.math.sqrt(g)
     // patina verde: più forte vicino al fondo e ai bordi
-    val film = (g * 0.55f).coerceIn(0f, 0.5f)
+    val film = (v * 0.55f).coerceIn(0f, 0.55f)
     drawRect(Brush.verticalGradient(listOf(Color(0xFF7FA854).copy(alpha = film * 0.6f), Color(0xFF557F35).copy(alpha = film)), 0f, h))
     drawRect(Brush.horizontalGradient(listOf(Color(0xFF4F7A30).copy(alpha = film * 0.7f), Color.Transparent, Color.Transparent, Color(0xFF4F7A30).copy(alpha = film * 0.7f)), 0f, w))
     // aloni e righe di calcare
-    if (g > 0.25f) {
-        val a = ((g - 0.25f) * 1.2f).coerceIn(0f, 0.6f)
+    if (v > 0.4f) {
+        val a = ((v - 0.4f) * 1.4f).coerceIn(0f, 0.7f)
         for (i in 0 until 6) {
             val x = w * (0.1f + i * 0.16f)
             drawLine(Color.White.copy(alpha = a * 0.35f), Offset(x, h * 0.05f), Offset(x - w * 0.05f, h * (0.3f + (i % 3) * 0.12f)), strokeWidth = w * 0.03f, cap = StrokeCap.Round)
         }
     }
     for (a in algae) {
-        val amt = ((g - a[3] * 0.45f) * 2.2f).coerceIn(0f, 1f)
+        val amt = ((v - a[3] * 0.6f) * 2.2f).coerceIn(0f, 1f)
         if (amt <= 0f) continue
         val r = w * 0.045f * a[2] * (0.5f + amt * 0.5f)
         drawCircle(Color(0xFF3F7A2A).copy(alpha = 0.7f * amt), r, Offset(a[0] * w, a[1] * h))
@@ -1315,7 +1317,7 @@ private fun DrawScope.drawGlassDirtCells(g: Float, grid: BooleanArray) {
     val h = size.height
     val cw = w / GRID_COLS
     val ch = h / GRID_ROWS
-    val tintC = Color(0xFF557F35).copy(alpha = (g * 0.55f).coerceIn(0.25f, 0.5f))
+    val tintC = Color(0xFF557F35).copy(alpha = (kotlin.math.sqrt(g) * 0.55f).coerceIn(0.3f, 0.55f))
     for (row in 0 until GRID_ROWS) for (col in 0 until GRID_COLS) {
         if (!grid[row * GRID_COLS + col]) drawRect(tintC, Offset(col * cw, row * ch), Size(cw + 1f, ch + 1f))
     }
@@ -1323,7 +1325,7 @@ private fun DrawScope.drawGlassDirtCells(g: Float, grid: BooleanArray) {
         val col = (a[0] * GRID_COLS).toInt().coerceIn(0, GRID_COLS - 1)
         val row = (a[1] * GRID_ROWS).toInt().coerceIn(0, GRID_ROWS - 1)
         if (grid[row * GRID_COLS + col]) continue
-        val amt = ((g - a[3] * 0.45f) * 2.2f).coerceIn(0.4f, 1f)
+        val amt = ((kotlin.math.sqrt(g) - a[3] * 0.6f) * 2.2f).coerceIn(0.4f, 1f)
         val r = w * 0.045f * a[2] * (0.5f + amt * 0.5f)
         drawCircle(Color(0xFF3F7A2A).copy(alpha = 0.7f * amt), r, Offset(a[0] * w, a[1] * h))
         drawCircle(Color(0xFF6FAE52).copy(alpha = 0.55f * amt), r * 0.6f, Offset(a[0] * w + r * 0.3f, a[1] * h - r * 0.2f))

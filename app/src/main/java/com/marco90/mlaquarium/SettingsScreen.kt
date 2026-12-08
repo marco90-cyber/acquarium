@@ -133,7 +133,7 @@ fun SettingsScreen(
 }
 
 object BuildInfo {
-    const val VERSION = "0.5.0"
+    const val VERSION = "0.5.1"
 }
 
 @Composable
