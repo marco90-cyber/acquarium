@@ -30,6 +30,14 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var keepScreenOn by mutableStateOf(prefs.getBoolean("set_screenOn", false))
         private set
+    var autoBreed by mutableStateOf(prefs.getBoolean("set_autoBreed", true))
+        private set
+
+    fun updateAutoBreed(v: Boolean) {
+        autoBreed = v
+        game.autoBreed = v
+        prefs.edit().putBoolean("set_autoBreed", v).apply()
+    }
 
     fun updateDayMode(v: Int) { dayMode = v; prefs.edit().putInt("set_dayMode", v).apply() }
     fun updateEffects(v: Boolean) { effects = v; prefs.edit().putBoolean("set_effects", v).apply() }
@@ -62,6 +70,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         game.pace = if (relaxed) 0.5f else 1f
+        game.autoBreed = autoBreed
         tickNow()
         viewModelScope.launch {
             var n = 0
@@ -120,6 +129,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     fun newGame() {
         game = Game.newGame()
         game.pace = if (relaxed) 0.5f else 1f
+        game.autoBreed = autoBreed
         save()
         tick++
         toast = "Nuova partita iniziata"
@@ -143,6 +153,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             } ?: return
             game = Game.fromJson(text)
             game.pace = if (relaxed) 0.5f else 1f
+        game.autoBreed = autoBreed
             game.lastStepMs = System.currentTimeMillis()
             save()
             tick++

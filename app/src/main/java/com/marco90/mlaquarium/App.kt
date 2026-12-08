@@ -255,6 +255,29 @@ fun FishSheet(vm: GameViewModel, fishId: Long, onDismiss: () -> Unit) {
                 Tag(if (f.adult) "Adulto" else "Piccolo")
                 Tag("Taglia ${(f.sizeGene * 100).toInt()}%")
             }
+            val t = g.tank
+            val enemies = t.enemiesOf(f)
+            if (enemies.isNotEmpty()) {
+                Panel(pad = 14.dp) {
+                    Text("Non va d'accordo", color = C.sellFg, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
+                    for ((other, why) in enemies) {
+                        Text("• ${other.name}: $why", color = C.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                    Text(
+                        if (t.divider) "Spostalo dall'altra parte del separé." else "Compra un separé nel negozio (Arredi) per dividere la vasca.",
+                        Modifier.padding(top = 6.dp), color = C.sub, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                    )
+                }
+            }
+            if (t.divider) {
+                PillButton(
+                    if (f.side == 0) "Sposta a destra del separé →" else "← Sposta a sinistra del separé",
+                    { vm.act { moveSide(f) } },
+                    Modifier.fillMaxWidth(),
+                    container = C.chipBg,
+                    content = C.chipFg,
+                )
+            }
             if (f.sick) {
                 PillButton(
                     "Cura · ${Catalog.CURE_COST} monete",
@@ -370,7 +393,8 @@ fun ShopSheet(vm: GameViewModel, onDismiss: () -> Unit) {
                 for (sp in list) {
                     ShopRow(
                         title = sp.name,
-                        subtitle = "${sp.water.short} · ${sp.temper.label}" + if (sp.rarity >= 3) " · raro" else "",
+                        subtitle = t.conflictsWith(sp, t.bestSide(sp)).firstOrNull()?.let { (o, _) -> "⚠ Non va d'accordo con: ${o.name}" }
+                            ?: ("${sp.temper.label}" + if (sp.rarity >= 3) " · raro" else ""),
                         price = sp.price,
                         owned = false,
                         enabled = g.coins >= sp.price && !t.full(),
@@ -405,6 +429,23 @@ fun ShopSheet(vm: GameViewModel, onDismiss: () -> Unit) {
                     color = C.sub, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
                 )
             } else {
+                ShopRow(
+                    title = "Separé",
+                    subtitle = "Divide la vasca in due: tieni lontani i pesci che litigano",
+                    price = Catalog.DIVIDER_PRICE,
+                    owned = t.divider,
+                    enabled = g.coins >= Catalog.DIVIDER_PRICE,
+                    onBuy = { vm.act { buyDivider() } },
+                ) {
+                    Canvas(Modifier.size(84.dp, 60.dp)) {
+                        val x = size.width / 2f
+                        drawRect(Color(0xFFBFE3EE), Offset(x - 6f, 6f), Size(12f, size.height - 12f))
+                        drawLine(Color(0xFF7FA3B0), Offset(x - 6f, 6f), Offset(x - 6f, size.height - 6f), strokeWidth = 3f)
+                        drawLine(Color(0xFF7FA3B0), Offset(x + 6f, 6f), Offset(x + 6f, size.height - 6f), strokeWidth = 3f)
+                        var yy = 14f
+                        while (yy < size.height - 10f) { drawCircle(Color.White, 2f, Offset(x, yy)); yy += 12f }
+                    }
+                }
                 for (d in Catalog.decorAll.filter { t.acceptsDecor(it) }.sortedBy { it.price }) {
                     ShopRow(
                         title = d.name,

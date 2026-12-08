@@ -2,6 +2,8 @@ package com.marco90.mlaquarium
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -151,12 +153,12 @@ fun TankScreen(
             }
         }
 
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             for (t in g.tanks) {
                 val sel = t.def.index == g.current
                 Column(
                     Modifier
-                        .weight(1f)
+                        .width(128.dp)
                         .clip(RoundedCornerShape(14.dp))
                         .background(if (sel) C.chipBg else Color.White)
                         .clickable {
@@ -254,6 +256,18 @@ fun TankScreen(
                     )
                     TextButton(onClick = { cleaning = false; fx.cleaning = false }) { Text("Annulla") }
                 }
+            }
+            if (!cleaning && tank.inConflict()) {
+                Text(
+                    "⚠ Alcuni pesci non vanno d'accordo · tocca un pesce",
+                    Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = if (g.sickCount() > 0) 52.dp else 10.dp)
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(Color(0xFFFFF1E6).copy(alpha = 0.94f))
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                    color = C.sellFg, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold,
+                )
             }
             val sick = g.sickCount()
             if (sick > 0 && !cleaning) {

@@ -1191,6 +1191,8 @@ fun DrawScope.drawTank(tank: Tank, time: Float, night: Float, food: List<FloatAr
 
     for (d in decor.filter { !it.back }.sortedBy { it.base }) drawDecor(d, d.x * w, d.base * h, k, time, night)
 
+    if (tank.divider) drawDivider(w, h, night)
+
     // mangime
     for (p in food) {
         val c = Offset(p[0] * w, p[1] * h)
@@ -1261,17 +1263,50 @@ fun DrawScope.drawTank(tank: Tank, time: Float, night: Float, food: List<FloatAr
     if (night > 0f) drawRect(Color(0xFF02101A).copy(alpha = night * 0.22f))
 }
 
+private fun DrawScope.drawDivider(w: Float, h: Float, night: Float) {
+    val x = w * 0.5f
+    val top = h * 0.04f
+    val bottom = h * 0.93f
+    val pw = w * 0.022f
+    drawRect(Color.White.copy(alpha = 0.16f * (1f - night * 0.5f)), Offset(x - pw / 2f, top), Size(pw, bottom - top))
+    // forellini per far passare l'acqua
+    var y = top + 12f
+    var row = 0
+    while (y < bottom - 8f) {
+        drawCircle(Color.White.copy(alpha = 0.22f), 1.6f, Offset(x + if (row % 2 == 0) -pw * 0.2f else pw * 0.2f, y))
+        y += 14f; row++
+    }
+    val frame = lerp(Color(0xFFDDE7EB), Color(0xFF4A5A62), night * 0.6f)
+    drawLine(frame, Offset(x - pw / 2f, top), Offset(x - pw / 2f, bottom), strokeWidth = 2.5f)
+    drawLine(frame, Offset(x + pw / 2f, top), Offset(x + pw / 2f, bottom), strokeWidth = 2.5f)
+    drawRoundRect(frame, Offset(x - pw, top - 6f), Size(pw * 2f, 10f), CornerRadius(4f))
+    drawRoundRect(frame, Offset(x - pw * 1.4f, bottom - 6f), Size(pw * 2.8f, 12f), CornerRadius(4f))
+    drawLine(Color.White.copy(alpha = 0.45f), Offset(x - pw * 0.15f, top + 20f), Offset(x - pw * 0.15f, top + h * 0.25f), strokeWidth = 2f, cap = StrokeCap.Round)
+}
+
 private fun DrawScope.drawGlassDirt(g: Float) {
-    if (g <= 0.05f) return
+    if (g <= 0.04f) return
     val w = size.width
     val h = size.height
-    drawRect(Color(0xFF6B9E4A).copy(alpha = (g * 0.28f).coerceIn(0f, 0.28f)))
+    // patina verde: più forte vicino al fondo e ai bordi
+    val film = (g * 0.55f).coerceIn(0f, 0.5f)
+    drawRect(Brush.verticalGradient(listOf(Color(0xFF7FA854).copy(alpha = film * 0.6f), Color(0xFF557F35).copy(alpha = film)), 0f, h))
+    drawRect(Brush.horizontalGradient(listOf(Color(0xFF4F7A30).copy(alpha = film * 0.7f), Color.Transparent, Color.Transparent, Color(0xFF4F7A30).copy(alpha = film * 0.7f)), 0f, w))
+    // aloni e righe di calcare
+    if (g > 0.25f) {
+        val a = ((g - 0.25f) * 1.2f).coerceIn(0f, 0.6f)
+        for (i in 0 until 6) {
+            val x = w * (0.1f + i * 0.16f)
+            drawLine(Color.White.copy(alpha = a * 0.35f), Offset(x, h * 0.05f), Offset(x - w * 0.05f, h * (0.3f + (i % 3) * 0.12f)), strokeWidth = w * 0.03f, cap = StrokeCap.Round)
+        }
+    }
     for (a in algae) {
-        val amt = ((g - a[3] * 0.7f) * 2f).coerceIn(0f, 1f)
+        val amt = ((g - a[3] * 0.45f) * 2.2f).coerceIn(0f, 1f)
         if (amt <= 0f) continue
-        val r = w * 0.035f * a[2] * (0.5f + amt * 0.5f)
-        drawCircle(Color(0xFF4F8A3A).copy(alpha = 0.45f * amt), r, Offset(a[0] * w, a[1] * h))
-        drawCircle(Color(0xFF6FAE52).copy(alpha = 0.35f * amt), r * 0.55f, Offset(a[0] * w + r * 0.3f, a[1] * h - r * 0.2f))
+        val r = w * 0.045f * a[2] * (0.5f + amt * 0.5f)
+        drawCircle(Color(0xFF3F7A2A).copy(alpha = 0.7f * amt), r, Offset(a[0] * w, a[1] * h))
+        drawCircle(Color(0xFF6FAE52).copy(alpha = 0.55f * amt), r * 0.6f, Offset(a[0] * w + r * 0.3f, a[1] * h - r * 0.2f))
+        drawCircle(Color(0xFF2E5C1E).copy(alpha = 0.6f * amt), r * 0.25f, Offset(a[0] * w - r * 0.35f, a[1] * h + r * 0.25f))
     }
 }
 
@@ -1280,7 +1315,7 @@ private fun DrawScope.drawGlassDirtCells(g: Float, grid: BooleanArray) {
     val h = size.height
     val cw = w / GRID_COLS
     val ch = h / GRID_ROWS
-    val tintC = Color(0xFF6B9E4A).copy(alpha = (g * 0.32f).coerceIn(0.12f, 0.32f))
+    val tintC = Color(0xFF557F35).copy(alpha = (g * 0.55f).coerceIn(0.25f, 0.5f))
     for (row in 0 until GRID_ROWS) for (col in 0 until GRID_COLS) {
         if (!grid[row * GRID_COLS + col]) drawRect(tintC, Offset(col * cw, row * ch), Size(cw + 1f, ch + 1f))
     }
@@ -1288,10 +1323,10 @@ private fun DrawScope.drawGlassDirtCells(g: Float, grid: BooleanArray) {
         val col = (a[0] * GRID_COLS).toInt().coerceIn(0, GRID_COLS - 1)
         val row = (a[1] * GRID_ROWS).toInt().coerceIn(0, GRID_ROWS - 1)
         if (grid[row * GRID_COLS + col]) continue
-        val amt = ((g - a[3] * 0.7f) * 2f).coerceIn(0.3f, 1f)
-        val r = w * 0.035f * a[2] * (0.5f + amt * 0.5f)
-        drawCircle(Color(0xFF4F8A3A).copy(alpha = 0.45f * amt), r, Offset(a[0] * w, a[1] * h))
-        drawCircle(Color(0xFF6FAE52).copy(alpha = 0.35f * amt), r * 0.55f, Offset(a[0] * w + r * 0.3f, a[1] * h - r * 0.2f))
+        val amt = ((g - a[3] * 0.45f) * 2.2f).coerceIn(0.4f, 1f)
+        val r = w * 0.045f * a[2] * (0.5f + amt * 0.5f)
+        drawCircle(Color(0xFF3F7A2A).copy(alpha = 0.7f * amt), r, Offset(a[0] * w, a[1] * h))
+        drawCircle(Color(0xFF6FAE52).copy(alpha = 0.55f * amt), r * 0.6f, Offset(a[0] * w + r * 0.3f, a[1] * h - r * 0.2f))
     }
 }
 
@@ -1321,8 +1356,12 @@ private fun DrawScope.drawSparkle(c: Offset, r: Float, col: Color) {
 // ---------------------------------------------------------------- movimento
 
 /** Colpo sul vetro: i pesci vicini scappano via dal punto (coordinate dei pesci). */
+private fun xRange(tank: Tank, f: Fish): Pair<Float, Float> =
+    if (!tank.divider) 0.04f to 0.96f else if (f.side == 0) 0.04f to 0.45f else 0.55f to 0.96f
+
 fun knock(tank: Tank, ux: Float, uy: Float) {
     for (f in tank.fish) {
+        val (lo, hi) = xRange(tank, f)
         val dx = f.x - ux
         val dy = f.y - uy
         var d = hypot(dx, dy)
@@ -1330,7 +1369,7 @@ fun knock(tank: Tank, ux: Float, uy: Float) {
             d = 0.001f; (Random.nextFloat() - 0.5f) to (Random.nextFloat() - 0.5f)
         } else dx / d to dy / d
         val power = (1f - d / 0.7f).coerceIn(0.15f, 1f)
-        f.tx = (f.x + nx * 0.45f * power + (Random.nextFloat() - 0.5f) * 0.08f).coerceIn(0.05f, 0.95f)
+        f.tx = (f.x + nx * 0.45f * power + (Random.nextFloat() - 0.5f) * 0.08f).coerceIn(lo, hi)
         f.ty = (f.y + ny * 0.35f * power).coerceIn(if (f.species.bottom) 0.78f else 0.05f, 0.94f)
         f.scare = 0.6f + 1.2f * power
         f.pause = 0f
@@ -1341,18 +1380,20 @@ fun knock(tank: Tank, ux: Float, uy: Float) {
 fun updateFish(tank: Tank, dt: Float, night: Float, food: MutableList<FloatArray> = ArrayList()) {
     for (f in tank.fish) {
         val sp = f.species
+        val (lo, hi) = xRange(tank, f)
         if (f.scare > 0f) f.scare -= dt
         var eating = false
         if (food.isNotEmpty() && f.scare <= 0f) {
             var best: FloatArray? = null
             var bd = Float.MAX_VALUE
             for (p in food) {
+                if (tank.divider && (p[0] < 0.5f) != (f.side == 0)) continue
                 val d = hypot(p[0] - f.x, toFishY(p[1]) - f.y)
                 if (d < bd) { bd = d; best = p }
             }
             if (best != null) {
                 eating = true
-                f.tx = best[0].coerceIn(0.04f, 0.96f)
+                f.tx = best[0].coerceIn(lo, hi)
                 f.ty = toFishY(best[1]).coerceIn(0.04f, 0.95f)
                 f.pause = 0f
                 if (bd < 0.035f) {
@@ -1372,11 +1413,11 @@ fun updateFish(tank: Tank, dt: Float, night: Float, food: MutableList<FloatArray
             val d = hypot(dx, dy)
             if (d < 0.03f && !eating) {
                 f.pause = Random.nextFloat() * (if (sp.shape == Shape.HORSE) 5f else 2.5f)
-                val mates = tank.fish.filter { it.speciesId == f.speciesId && it.id != f.id }
+                val mates = tank.fish.filter { it.speciesId == f.speciesId && it.id != f.id && tank.sameSide(it, f) }
                 val meanX = if (mates.isEmpty()) 0.5f else mates.map { it.x }.average().toFloat()
-                var nx = 0.08f + Random.nextFloat() * 0.84f
+                var nx = lo + 0.04f + Random.nextFloat() * (hi - lo - 0.08f)
                 if (sp.temper == Temper.SOCIABLE) nx = 0.5f * nx + 0.5f * meanX
-                f.tx = nx
+                f.tx = nx.coerceIn(lo, hi)
                 f.ty = when {
                     sp.bottom -> 0.82f + Random.nextFloat() * 0.12f
                     sp.temper == Temper.SHY -> 0.45f + Random.nextFloat() * 0.45f
@@ -1393,7 +1434,7 @@ fun updateFish(tank: Tank, dt: Float, night: Float, food: MutableList<FloatArray
                 f.vy = dy / d * speed
             }
         }
-        f.x = (f.x + f.vx * dt).coerceIn(0.04f, 0.96f)
+        f.x = (f.x + f.vx * dt).coerceIn(lo, hi)
         f.y = (f.y + f.vy * dt).coerceIn(0.04f, 0.95f)
         if (abs(f.vx) > 0.004f) f.facing = if (f.vx > 0f) 1f else -1f
     }

@@ -74,6 +74,8 @@ fun SettingsScreen(
 
         Section("Gioco")
         Panel {
+            Toggle("Riproduzione spontanea", "Le coppie felici depongono le uova da sole, ogni tanto", vm.autoBreed, vm::updateAutoBreed)
+            Divider()
             Toggle("Ritmo rilassato", "Fame e sporco crescono a metà velocità", vm.relaxed, vm::updateRelaxed)
             Divider()
             Toggle("Il tempo passa ad app chiusa", "I pesci crescono e guadagnano anche quando non giochi (max 8 ore)", vm.offlineProgress, vm::updateOffline)
@@ -131,7 +133,7 @@ fun SettingsScreen(
 }
 
 object BuildInfo {
-    const val VERSION = "0.4.0"
+    const val VERSION = "0.5.0"
 }
 
 @Composable
