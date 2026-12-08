@@ -234,7 +234,7 @@ fun FishSheet(vm: GameViewModel, fishId: Long, onDismiss: () -> Unit) {
                 contentAlignment = Alignment.Center,
             ) {
                 Canvas(Modifier.fillMaxSize()) {
-                    drawFish(sp, size.width / 2f, size.height / 2f, if (sp.shape == Shape.HORSE) 110f else 170f, 1f, 0f, sick = f.sick, morph = f.morph)
+                    drawFish(sp, size.width / 2f, size.height / 2f, minOf(size.width * 0.45f, size.height * if (sp.shape == Shape.HORSE) 0.75f else 1.3f), 1f, 0f, sick = f.sick, morph = f.morph)
                 }
             }
             Panel {
@@ -355,6 +355,7 @@ fun ShopSheet(vm: GameViewModel, onDismiss: () -> Unit) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ChoiceChip("Pesci", page == 0) { page = 0 }
                 ChoiceChip("Arredi", page == 1) { page = 1 }
+                ChoiceChip("Fondale", page == 2) { page = 2 }
             }
             if (page == 0) {
                 if (t.def.kind == TankKind.MIXED) {
@@ -376,11 +377,33 @@ fun ShopSheet(vm: GameViewModel, onDismiss: () -> Unit) {
                         onBuy = { vm.act { buyFish(sp.id) } },
                     ) {
                         Canvas(Modifier.size(84.dp, 52.dp)) {
-                            drawFish(sp, size.width / 2f, size.height / 2f, 58f * if (sp.shape == Shape.HORSE) 0.7f else 1f, 1f, 0f)
+                            drawFish(sp, size.width / 2f, size.height / 2f, size.width * if (sp.shape == Shape.HORSE) 0.42f else 0.62f, 1f, 0f)
                         }
                     }
                 }
                 Text("Posti in vasca: ${t.fish.size} su ${t.def.capacity}", color = C.sub, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            } else if (page == 2) {
+                Text("Sabbia", color = C.ink, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
+                for (st in Catalog.sands) {
+                    StyleRow(st.name, st.price, g.ownsStyle("sand:${st.id}"), t.sand == st.id, g.coins >= st.price, { vm.act { useSand(st.id) } }) {
+                        Canvas(Modifier.size(84.dp, 52.dp).clip(RoundedCornerShape(12.dp))) {
+                            drawRect(Color(0xFF5FB3CD))
+                            drawSandPreview(t.def.kind, st)
+                        }
+                    }
+                }
+                Text("Sfondo", Modifier.padding(top = 8.dp), color = C.ink, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
+                for (b in Catalog.backgrounds) {
+                    StyleRow(b.name, b.price, g.ownsStyle("bg:${b.id}"), t.bg == b.id, g.coins >= b.price, { vm.act { useBg(b.id) } }) {
+                        Canvas(Modifier.size(84.dp, 52.dp).clip(RoundedCornerShape(12.dp))) {
+                            drawBackground(t.def.kind, b, 0f, 0f)
+                        }
+                    }
+                }
+                Text(
+                    "Una volta comprati, sabbie e sfondi si possono usare in tutte le vasche.",
+                    color = C.sub, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                )
             } else {
                 for (d in Catalog.decorAll.filter { t.acceptsDecor(it) }.sortedBy { it.price }) {
                     ShopRow(
@@ -398,6 +421,39 @@ fun ShopSheet(vm: GameViewModel, onDismiss: () -> Unit) {
                     "Ogni vasca ha i suoi arredi. Coralli e anemoni solo in acqua salata o mista.",
                     color = C.sub, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun StyleRow(
+    title: String,
+    price: Int,
+    owned: Boolean,
+    inUse: Boolean,
+    canBuy: Boolean,
+    onUse: () -> Unit,
+    preview: @Composable () -> Unit,
+) {
+    Panel(pad = 12.dp) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            preview()
+            Column(Modifier.weight(1f)) {
+                Text(title, color = C.ink, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
+                Text(
+                    when {
+                        inUse -> "In uso in questa vasca"
+                        owned -> "Già tuo"
+                        else -> money(price) + " monete"
+                    },
+                    color = C.sub, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                )
+            }
+            when {
+                inUse -> Text("In uso", color = C.greenFg, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
+                owned -> PillButton("Usa", onUse)
+                else -> PillButton("Compra", onUse, enabled = canBuy)
             }
         }
     }

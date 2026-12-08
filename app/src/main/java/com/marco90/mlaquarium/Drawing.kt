@@ -792,7 +792,55 @@ fun DrawScope.drawDecorPreview(d: Decor, time: Float = 0f) {
 class Bubble(val x: Float, val speed: Float, val offset: Float, val r: Float)
 
 private val bubbles = List(9) { Bubble(Random.nextFloat(), 24f + Random.nextFloat() * 30f, Random.nextFloat() * 400f, 2.5f + Random.nextFloat() * 4f) }
-private val pebbles = Random(7).let { r -> List(70) { floatArrayOf(r.nextFloat(), 0.87f + r.nextFloat() * 0.12f, 1.5f + r.nextFloat() * 2.5f, r.nextFloat()) } }
+private val grains = Random(7).let { r -> List(140) { floatArrayOf(r.nextFloat(), 0.865f + r.nextFloat() * 0.13f, 1.5f + r.nextFloat() * 2.5f, r.nextFloat()) } }
+private val specks = Random(11).let { r -> List(70) { floatArrayOf(r.nextFloat(), r.nextFloat() * 0.85f, 0.5f + r.nextFloat(), r.nextFloat() * 6f) } }
+private val algae = Random(5).let { r ->
+    List(46) {
+        val edge = r.nextFloat()
+        val x = if (edge < 0.5f) r.nextFloat() * 0.22f else 1f - r.nextFloat() * 0.22f
+        floatArrayOf(x, r.nextFloat(), 0.4f + r.nextFloat(), 0.3f + r.nextFloat() * 0.6f)
+    }
+}
+private val glows = Random(13).let { r -> List(30) { floatArrayOf(r.nextFloat(), r.nextFloat() * 0.8f, r.nextFloat() * 6f, 1f + r.nextFloat() * 2f) } }
+
+/** Effetti temporanei della vasca (non salvati). */
+class TankFx {
+    /** x, y in pixel ed età in secondi. */
+    val ripples = ArrayList<FloatArray>()
+    var now = 0f
+    /** Pulizia a mano: il vetro è diviso in celle, la spugna le pulisce. */
+    var cleaning = false
+    var glassBefore = 0f
+    val grid = BooleanArray(GRID_COLS * GRID_ROWS)
+    var spongeX = -1f
+    var spongeY = -1f
+    var sparkleStart = -10f
+
+    fun startCleaning(glass: Float) {
+        cleaning = true
+        glassBefore = maxOf(glass, 0.4f)
+        grid.fill(false)
+        spongeX = -1f
+    }
+
+    /** Passa la spugna in (x, y) pixel; ritorna la parte pulita (0..1). */
+    fun scrub(x: Float, y: Float, w: Float, h: Float): Float {
+        spongeX = x
+        spongeY = y
+        val r = w * 0.1f
+        val cw = w / GRID_COLS
+        val ch = h / GRID_ROWS
+        for (row in 0 until GRID_ROWS) for (col in 0 until GRID_COLS) {
+            val cx = (col + 0.5f) * cw
+            val cy = (row + 0.5f) * ch
+            if (hypot(cx - x, cy - y) < r + cw * 0.3f) grid[row * GRID_COLS + col] = true
+        }
+        return grid.count { it } / grid.size.toFloat()
+    }
+}
+
+const val GRID_COLS = 10
+const val GRID_ROWS = 14
 
 fun fishY(f: Fish, h: Float): Float = h * 0.06f + f.y * h * 0.74f
 fun fishX(f: Fish, w: Float): Float = f.x * w
@@ -801,26 +849,288 @@ fun fishLength(f: Fish, w: Float): Float {
     return 46f * f.species.sizeFactor * f.sizeGene * grow * (w / 360f).coerceIn(0.8f, 1.7f)
 }
 
+/** Da coordinata verticale dello schermo (0..1) a quella dei pesci. */
+fun toFishY(py: Float): Float = (py - 0.06f) / 0.74f
+
 private fun DrawScope.drawPlant(x: Float, base: Float, hgt: Float, color: Color, sway: Float) {
     val p = Path().apply {
         moveTo(x, base)
         cubicTo(x - hgt * 0.25f + sway, base - hgt * 0.35f, x + hgt * 0.2f + sway, base - hgt * 0.65f, x + sway * 1.5f, base - hgt)
     }
     drawPath(p, color, style = Stroke(width = 8f, cap = StrokeCap.Round))
+    drawPath(p, lerp(color, Color.White, 0.3f).copy(alpha = 0.5f), style = Stroke(width = 2f, cap = StrokeCap.Round))
 }
 
-fun DrawScope.drawTank(tank: Tank, time: Float, night: Float, food: List<FloatArray>, effects: Boolean = true) {
+// ---------------------------------------------------------------- sfondo
+
+private fun waterColors(kind: TankKind, bg: BgStyle): List<Long> = if (bg.id != "auto") {
+    listOf(bg.top, bg.bottom, bg.nightTop, bg.nightBottom)
+} else when (kind) {
+    TankKind.FRESH -> listOf(0xFF7CC2B6, 0xFF2E8780, 0xFF1C4A45, 0xFF0B2A2A)
+    TankKind.SALT -> listOf(0xFF5BB6E6, 0xFF176FA8, 0xFF173F66, 0xFF07223F)
+    TankKind.MIXED -> listOf(0xFF5FB3CD, 0xFF237E9E, 0xFF1B4E68, 0xFF0A2C42)
+}
+
+fun DrawScope.drawBackground(kind: TankKind, bg: BgStyle, night: Float, time: Float) {
+    val w = size.width
+    val h = size.height
+    val c = waterColors(kind, bg)
+    val top = lerp(Color(c[0]), Color(c[2]), night)
+    val bottom = lerp(Color(c[1]), Color(c[3]), night)
+    drawRect(Brush.verticalGradient(listOf(top, lerp(top, bottom, 0.55f), bottom), 0f, h))
+    val far = lerp(lerp(top, bottom, 0.7f), Color.Black, 0.12f).copy(alpha = 0.55f)
+    val near = lerp(bottom, Color.Black, 0.28f).copy(alpha = 0.6f)
+    when (bg.scene) {
+        1 -> { // parete di roccia
+            for ((layer, col) in listOf(far, near).withIndex()) {
+                val base = if (layer == 0) 0.3f else 0.5f
+                val p = Path()
+                p.moveTo(0f, h)
+                p.lineTo(0f, h * base)
+                var x = 0f
+                var i = 0
+                while (x < w) {
+                    val nx = x + w * (0.08f + ((i * 37 + layer * 11) % 7) * 0.012f)
+                    val ny = h * (base + (((i * 53 + layer * 29) % 9) - 4) * 0.02f)
+                    p.quadraticBezierTo((x + nx) / 2f, ny - h * 0.04f, nx, ny)
+                    x = nx; i++
+                }
+                p.lineTo(w, h); p.close()
+                drawPath(p, col)
+            }
+        }
+        2 -> { // foresta di piante
+            for (i in 0 until 18) {
+                val x = w * (i / 17f) + ((i * 31) % 7) * 3f
+                val hh = h * (0.35f + ((i * 17) % 10) * 0.04f)
+                val sw = sin(time * 0.5f + i) * 10f
+                val col = if (i % 2 == 0) far else near
+                drawPath(Path().apply {
+                    moveTo(x, h)
+                    cubicTo(x - 12f + sw * 0.3f, h - hh * 0.4f, x + 14f + sw * 0.7f, h - hh * 0.75f, x + sw, h - hh)
+                }, col, style = Stroke(width = 10f, cap = StrokeCap.Round))
+            }
+        }
+        3 -> { // rovine
+            for ((i, cx) in listOf(0.12f, 0.3f, 0.62f, 0.82f).withIndex()) {
+                val colH = h * listOf(0.45f, 0.3f, 0.5f, 0.22f)[i]
+                val cw = w * 0.07f
+                val x = cx * w
+                drawRect(far, Offset(x - cw / 2f, h - colH), Size(cw, colH))
+                for (k in 1..3) drawRect(far.copy(alpha = 0.25f), Offset(x - cw / 2f + k * cw / 4f, h - colH), Size(cw * 0.06f, colH))
+                if (i != 3) drawRect(far, Offset(x - cw * 0.75f, h - colH - h * 0.02f), Size(cw * 1.5f, h * 0.025f))
+                else drawPath(Path().apply {
+                    moveTo(x - cw / 2f, h - colH); lineTo(x - cw * 0.1f, h - colH - h * 0.04f); lineTo(x + cw * 0.2f, h - colH - h * 0.01f); lineTo(x + cw / 2f, h - colH - h * 0.03f); lineTo(x + cw / 2f, h - colH); close()
+                }, far)
+            }
+            drawRect(far, Offset(w * 0.08f, h * 0.53f), Size(w * 0.28f, h * 0.03f))
+            drawArc(near, 180f, 180f, false, Offset(w * 0.45f, h * 0.55f), Size(w * 0.3f, h * 0.3f), style = Stroke(width = w * 0.04f))
+        }
+        4 -> { // barriera lontana
+            for (i in 0 until 9) {
+                val x = w * (i / 8f)
+                val r = w * (0.05f + ((i * 13) % 5) * 0.012f)
+                val col = if (i % 2 == 0) far else near
+                drawCircle(col, r, Offset(x, h * 0.86f))
+                drawCircle(col, r * 0.7f, Offset(x + r * 0.6f, h * 0.83f))
+                for (b in -1..1) {
+                    drawLine(col, Offset(x, h * 0.85f), Offset(x + b * r * 0.9f, h * 0.85f - r * 2f), strokeWidth = r * 0.25f, cap = StrokeCap.Round)
+                }
+            }
+        }
+        5 -> { // tramonto
+            drawCircle(
+                Brush.radialGradient(listOf(Color(0xFFFFE3A3).copy(alpha = 0.6f * (1f - night)), Color.Transparent), Offset(w * 0.5f, 0f), w * 0.7f),
+                w * 0.7f, Offset(w * 0.5f, 0f),
+            )
+            for ((layer, col) in listOf(far, near).withIndex()) {
+                val base = if (layer == 0) 0.62f else 0.72f
+                drawPath(Path().apply {
+                    moveTo(0f, h); lineTo(0f, h * base)
+                    cubicTo(w * 0.3f, h * (base - 0.1f), w * 0.55f, h * (base + 0.06f), w, h * (base - 0.05f))
+                    lineTo(w, h); close()
+                }, col)
+            }
+        }
+        6 -> { // abisso con luci
+            for (g in glows) {
+                val a = 0.3f + 0.7f * ((sin(time * 1.2f + g[2]) + 1f) / 2f)
+                val p = Offset(g[0] * w, g[1] * h + sin(time * 0.3f + g[2]) * 6f)
+                drawCircle(Color(0xFF7FFFE0).copy(alpha = 0.15f * a), g[3] * 5f, p)
+                drawCircle(Color(0xFFB8FFF0).copy(alpha = 0.8f * a), g[3], p)
+            }
+        }
+        7 -> { // grotta
+            val dark = lerp(bottom, Color.Black, 0.55f)
+            drawPath(Path().apply {
+                moveTo(0f, 0f); lineTo(w, 0f); lineTo(w, h)
+                lineTo(w * 0.92f, h)
+                cubicTo(w * 0.95f, h * 0.5f, w * 0.82f, h * 0.12f, w * 0.5f, h * 0.1f)
+                cubicTo(w * 0.18f, h * 0.12f, w * 0.05f, h * 0.5f, w * 0.08f, h)
+                lineTo(0f, h); close()
+            }, dark.copy(alpha = 0.85f))
+            for (i in 0 until 6) {
+                val x = w * (0.15f + i * 0.14f)
+                drawPath(Path().apply {
+                    moveTo(x - 8f, h * 0.1f); lineTo(x, h * (0.16f + (i % 3) * 0.03f)); lineTo(x + 8f, h * 0.1f); close()
+                }, dark.copy(alpha = 0.85f))
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- sabbia
+
+fun DrawScope.drawSand(kind: TankKind, sand: SandStyle, night: Float, time: Float) {
+    val w = size.width
+    val h = size.height
+    val st = if (sand.id != "auto") sand else when (kind) {
+        TankKind.FRESH -> Catalog.sand("ghiaia")
+        TankKind.SALT -> Catalog.sand("bianca")
+        TankKind.MIXED -> Catalog.sand("dorata")
+    }
+    val dark = Color(0xFF3E3A30)
+    val s1 = lerp(Color(st.c1), dark, night * 0.75f)
+    val s2 = lerp(Color(st.c2), dark, night * 0.75f)
+    drawPath(Path().apply {
+        moveTo(0f, h * 0.86f)
+        cubicTo(w * 0.25f, h * 0.82f, w * 0.5f, h * 0.88f, w * 0.7f, h * 0.85f)
+        cubicTo(w * 0.85f, h * 0.83f, w * 0.95f, h * 0.85f, w, h * 0.84f)
+        lineTo(w, h); lineTo(0f, h); close()
+    }, Brush.verticalGradient(listOf(lerp(s1, Color.White, 0.12f), s1), h * 0.83f, h * 0.92f))
+    drawPath(Path().apply {
+        moveTo(0f, h * 0.93f)
+        cubicTo(w * 0.3f, h * 0.9f, w * 0.6f, h * 0.95f, w, h * 0.92f)
+        lineTo(w, h); lineTo(0f, h); close()
+    }, s2)
+    val cols = st.grains.ifEmpty { listOf(st.c2) }
+    for ((i, g) in grains.withIndex()) {
+        val c = lerp(Color(cols[i % cols.size]), dark, night * 0.7f)
+        val p = Offset(g[0] * w, g[1] * h)
+        when (st.grain) {
+            0 -> if (i % 2 == 0) drawCircle(c.copy(alpha = 0.55f), g[2] * 0.4f, p)
+            1 -> {
+                drawOval(c, p, Size(g[2] * 1.5f, g[2]))
+                drawOval(Color.White.copy(alpha = 0.25f), Offset(p.x + g[2] * 0.2f, p.y + g[2] * 0.1f), Size(g[2] * 0.5f, g[2] * 0.3f))
+            }
+            2 -> if (i % 3 == 0) {
+                val r = g[2] * 2.6f
+                drawOval(Color.Black.copy(alpha = 0.15f), Offset(p.x, p.y + r * 0.35f), Size(r * 1.6f, r * 0.8f))
+                drawOval(c, p, Size(r * 1.6f, r))
+                drawOval(Color.White.copy(alpha = 0.22f), Offset(p.x + r * 0.3f, p.y + r * 0.12f), Size(r * 0.6f, r * 0.3f))
+            }
+            else -> if (i % 2 == 0) {
+                val sw = sin(time * 1.1f + i) * 1.5f
+                for (b in -1..1) {
+                    drawLine(c, p, Offset(p.x + b * 3f + sw, p.y - 6f - g[2] * 1.5f), strokeWidth = 1.6f, cap = StrokeCap.Round)
+                }
+            }
+        }
+    }
+}
+
+/** Anteprima della sabbia: ingrandisce la parte bassa della vasca nel riquadro. */
+fun DrawScope.drawSandPreview(kind: TankKind, sand: SandStyle) {
+    val h = size.height
+    withTransform({
+        scale(4f, 4f, Offset.Zero)
+        translate(0f, -h * 0.84f + h * 0.06f)
+    }) {
+        drawSand(kind, sand, 0f, 0f)
+    }
+}
+
+// ---------------------------------------------------------------- sasso e corallo
+
+private fun DrawScope.drawRock(cx: Float, by: Float, rw: Float, rh: Float, night: Float, seed: Int) {
+    val nt = night * 0.7f
+    drawOval(Color.Black.copy(alpha = 0.18f), Offset(cx - rw * 0.55f, by - rh * 0.12f), Size(rw * 1.1f, rh * 0.3f))
+    val rock = Path().apply {
+        moveTo(cx - rw * 0.5f, by)
+        cubicTo(cx - rw * 0.58f, by - rh * 0.55f, cx - rw * 0.3f, by - rh * 1.02f, cx + rw * 0.02f, by - rh)
+        cubicTo(cx + rw * 0.3f, by - rh * 0.98f, cx + rw * 0.56f, by - rh * 0.55f, cx + rw * 0.5f, by)
+        close()
+    }
+    drawPath(
+        rock,
+        Brush.radialGradient(
+            listOf(lerp(Color(0xFFB4C3CD), Color(0xFF4A5A64), nt), lerp(Color(0xFF7E93A1), Color(0xFF34444E), nt), lerp(Color(0xFF52646F), Color(0xFF1F2A31), nt)),
+            Offset(cx - rw * 0.2f, by - rh * 0.8f), rw * 0.75f,
+        ),
+    )
+    clipPath(rock) {
+        // faccia in ombra
+        drawPath(Path().apply {
+            moveTo(cx + rw * 0.08f, by - rh * 1.1f); lineTo(cx + rw * 0.2f, by - rh * 0.5f); lineTo(cx + rw * 0.1f, by); lineTo(cx + rw * 0.7f, by); lineTo(cx + rw * 0.7f, by - rh * 1.1f); close()
+        }, Color.Black.copy(alpha = 0.16f))
+        val crack = lerp(Color(0xFF3E4C55), Color(0xFF151C21), nt)
+        drawPath(Path().apply {
+            moveTo(cx - rw * 0.25f, by - rh * 0.85f); lineTo(cx - rw * 0.18f, by - rh * 0.55f); lineTo(cx - rw * 0.27f, by - rh * 0.3f)
+        }, crack, style = Stroke(width = 2f, cap = StrokeCap.Round))
+        drawPath(Path().apply {
+            moveTo(cx + rw * 0.28f, by - rh * 0.7f); lineTo(cx + rw * 0.35f, by - rh * 0.45f)
+        }, crack, style = Stroke(width = 1.6f, cap = StrokeCap.Round))
+        // licheni e muschio
+        val r = Random(seed)
+        for (i in 0 until 7) {
+            val mx = cx + (r.nextFloat() - 0.5f) * rw * 0.7f
+            val my = by - rh * (0.75f + r.nextFloat() * 0.3f)
+            drawCircle(lerp(Color(0xFF6FBF6A), Color(0xFF233F25), nt).copy(alpha = 0.85f), rw * (0.025f + r.nextFloat() * 0.03f), Offset(mx, my))
+        }
+        for (i in 0 until 5) {
+            drawCircle(lerp(Color(0xFFE8D27A), Color(0xFF4A4428), nt).copy(alpha = 0.6f), rw * 0.012f, Offset(cx + (r.nextFloat() - 0.5f) * rw * 0.8f, by - rh * r.nextFloat() * 0.8f))
+        }
+        drawOval(Color.White.copy(alpha = 0.18f * (1f - night)), Offset(cx - rw * 0.32f, by - rh * 0.95f), Size(rw * 0.3f, rh * 0.18f))
+    }
+    drawPath(rock, lerp(Color(0xFF41525C), Color(0xFF10171B), nt), style = Stroke(width = 1.5f))
+}
+
+private fun DrawScope.drawBranchCoral(cx: Float, by: Float, k: Float, night: Float, time: Float) {
+    val nt = night * 0.7f
+    val base = lerp(Color(0xFFE8614F), Color(0xFF6B2E36), nt)
+    val tip = lerp(Color(0xFFFFB3A3), Color(0xFF8A4A58), nt)
+    val edge = lerp(Color(0xFFB43E30), Color(0xFF3E1A20), nt)
+    val segs = ArrayList<FloatArray>() // x1,y1,x2,y2,width,depthFrac
+    val r = Random(21)
+    fun branch(x: Float, y: Float, ang: Float, len: Float, wid: Float, depth: Int) {
+        val a = ang * PI.toFloat() / 180f
+        val ex = x + cos(a) * len
+        val ey = y + sin(a) * len
+        segs.add(floatArrayOf(x, y, ex, ey, wid, depth / 4f))
+        if (depth == 0) return
+        val n = if (depth >= 3) 2 else 1 + r.nextInt(2)
+        val spread = 26f + r.nextFloat() * 10f
+        if (n == 1) branch(ex, ey, ang + (r.nextFloat() - 0.5f) * 30f, len * 0.8f, wid * 0.75f, depth - 1)
+        else {
+            branch(ex, ey, ang - spread, len * 0.78f, wid * 0.72f, depth - 1)
+            branch(ex, ey, ang + spread, len * 0.78f, wid * 0.72f, depth - 1)
+        }
+    }
+    val sway = sin(time * 0.5f) * 2f
+    branch(cx, by, -90f + sway, 4.5f * k, 3.2f * k, 4)
+    for (sg in segs) drawLine(edge, Offset(sg[0], sg[1]), Offset(sg[2], sg[3]), strokeWidth = sg[4] + 2.2f, cap = StrokeCap.Round)
+    for (sg in segs) {
+        val col = lerp(tip, base, sg[5])
+        drawLine(col, Offset(sg[0], sg[1]), Offset(sg[2], sg[3]), strokeWidth = sg[4], cap = StrokeCap.Round)
+        drawLine(Color.White.copy(alpha = 0.22f), Offset(sg[0] - sg[4] * 0.2f, sg[1]), Offset(sg[2] - sg[4] * 0.2f, sg[3]), strokeWidth = sg[4] * 0.25f, cap = StrokeCap.Round)
+    }
+    for (sg in segs) {
+        if (sg[5] == 0f) drawCircle(lerp(tip, Color.White, 0.35f), sg[4] * 0.55f, Offset(sg[2], sg[3]))
+        val mx = (sg[0] + sg[2]) / 2f
+        val my = (sg[1] + sg[3]) / 2f
+        drawCircle(lerp(tip, Color.White, 0.5f).copy(alpha = 0.8f), sg[4] * 0.16f, Offset(mx + sg[4] * 0.2f, my))
+    }
+    drawOval(lerp(Color(0xFFC9AE8E), Color(0xFF4A4030), nt), Offset(cx - 3.5f * k, by - 1.2f * k), Size(7f * k, 2.4f * k))
+}
+
+// ---------------------------------------------------------------- vasca
+
+fun DrawScope.drawTank(tank: Tank, time: Float, night: Float, food: List<FloatArray>, effects: Boolean = true, fx: TankFx? = null) {
     val w = size.width
     val h = size.height
     val kind = tank.def.kind
-    val (dayWater, nightWater) = when (kind) {
-        TankKind.FRESH -> Color(0xFF3A9A93) to Color(0xFF0F3A3A)
-        TankKind.SALT -> Color(0xFF1E88C8) to Color(0xFF0B2E55)
-        TankKind.MIXED -> Color(0xFF2B8FB0) to Color(0xFF0E3550)
-    }
-    val water = lerp(dayWater, nightWater, night)
-    val band = lerp(lerp(dayWater, Color.White, 0.25f), lerp(nightWater, Color.White, 0.08f), night)
-    drawRect(Brush.verticalGradient(listOf(band, water, lerp(water, Color.Black, 0.15f)), 0f, h))
+    val bg = Catalog.bg(tank.bg)
+    drawBackground(kind, bg, night, time)
 
     if (effects) {
         val rayA = 0.07f * (1f - night)
@@ -836,7 +1146,6 @@ fun DrawScope.drawTank(tank: Tank, time: Float, night: Float, food: List<FloatAr
                 }
                 drawPath(ray, Color.White.copy(alpha = rayA))
             }
-            // riflessi sulla superficie
             for (i in 0 until 5) {
                 val y = h * 0.02f + i * h * 0.012f
                 drawPath(Path().apply {
@@ -853,7 +1162,6 @@ fun DrawScope.drawTank(tank: Tank, time: Float, night: Float, food: List<FloatAr
     val k = w / 100f
     val decor = tank.decor.mapNotNull { Catalog.decor(it) }
 
-    // piante di fondo fisse
     val green1 = lerp(Color(0xFF3FA879), Color(0xFF1F5D49), night)
     val green2 = lerp(Color(0xFF2F8E64), Color(0xFF184B3B), night)
     val sway = sin(time) * 6f
@@ -861,52 +1169,17 @@ fun DrawScope.drawTank(tank: Tank, time: Float, night: Float, food: List<FloatAr
     drawPlant(w * 0.11f, groundY, h * 0.3f, green1, sway)
     drawPlant(w * 0.17f, groundY, h * 0.22f, green2, -sway)
 
-    // arredi di sfondo
     for (d in decor.filter { it.back }) drawDecor(d, d.x * w, d.base * h, k, time, night)
 
-    // fondale
-    val (s1, s2) = when (kind) {
-        TankKind.FRESH -> Color(0xFFB59B76) to Color(0xFF9C8462)
-        TankKind.SALT -> Color(0xFFF3E9CF) to Color(0xFFE6D8B5)
-        TankKind.MIXED -> Color(0xFFE6D29B) to Color(0xFFD6BF86)
-    }
-    val sand1 = lerp(s1, Color(0xFF5C5848), night * 0.8f)
-    val sand2 = lerp(s2, Color(0xFF4E4A3C), night * 0.8f)
-    drawPath(Path().apply {
-        moveTo(0f, h * 0.86f)
-        cubicTo(w * 0.25f, h * 0.82f, w * 0.5f, h * 0.88f, w * 0.7f, h * 0.85f)
-        cubicTo(w * 0.85f, h * 0.83f, w * 0.95f, h * 0.85f, w, h * 0.84f)
-        lineTo(w, h); lineTo(0f, h); close()
-    }, sand1)
-    drawPath(Path().apply {
-        moveTo(0f, h * 0.93f)
-        cubicTo(w * 0.3f, h * 0.9f, w * 0.6f, h * 0.95f, w, h * 0.92f)
-        lineTo(w, h); lineTo(0f, h); close()
-    }, sand2)
-    if (kind == TankKind.FRESH) {
-        for (p in pebbles) {
-            val c = lerp(lerp(Color(0xFF8A7458), Color(0xFFD2C1A0), p[3]), Color(0xFF3E3A30), night * 0.7f)
-            drawOval(c, Offset(p[0] * w, p[1] * h), Size(p[2] * 1.4f, p[2]))
-        }
-    } else {
-        for (p in pebbles.take(30)) {
-            drawCircle(lerp(Color.White, sand1, 0.5f).copy(alpha = 0.6f), p[2] * 0.4f, Offset(p[0] * w, p[1] * h))
-        }
-    }
+    drawSand(kind, Catalog.sand(tank.sand), night, time)
 
     // sassi e corallo di base
-    drawOval(lerp(Color(0xFF7E93A1), Color(0xFF3A4C57), night * 0.7f), Offset(w * 0.22f, h * 0.87f), Size(w * 0.2f, h * 0.09f))
-    drawOval(lerp(Color(0xFF92A6B3), Color(0xFF475A66), night * 0.7f), Offset(w * 0.3f, h * 0.85f), Size(w * 0.11f, h * 0.07f))
+    drawRock(w * 0.29f, h * 0.905f, w * 0.2f, h * 0.085f, night, 3)
+    drawRock(w * 0.385f, h * 0.915f, w * 0.1f, h * 0.05f, night, 9)
+    drawOval(lerp(Color(0xFF9FAFB9), Color(0xFF3A4C57), night * 0.7f), Offset(w * 0.17f, h * 0.905f), Size(w * 0.04f, h * 0.018f))
     if (kind != TankKind.FRESH) {
-        val coral = lerp(Color(0xFFFF8A7A), Color(0xFF8A4A58), night * 0.7f)
-        val cx = w * 0.6f
-        val cb = h * 0.93f
-        val stc = Stroke(width = 7f, cap = StrokeCap.Round)
-        drawPath(Path().apply { moveTo(cx, cb); lineTo(cx, cb - h * 0.1f) }, coral, style = stc)
-        drawPath(Path().apply { moveTo(cx, cb - h * 0.05f); lineTo(cx - w * 0.04f, cb - h * 0.09f) }, coral, style = stc)
-        drawPath(Path().apply { moveTo(cx, cb - h * 0.07f); lineTo(cx + w * 0.04f, cb - h * 0.11f) }, coral, style = stc)
+        drawBranchCoral(w * 0.6f, h * 0.93f, k, night, time)
     } else {
-        // legno di torbiera
         val wc = lerp(Color(0xFF6B4A2E), Color(0xFF2E2216), night * 0.7f)
         drawPath(Path().apply {
             moveTo(w * 0.52f, h * 0.9f); cubicTo(w * 0.56f, h * 0.84f, w * 0.6f, h * 0.8f, w * 0.66f, h * 0.76f)
@@ -916,10 +1189,15 @@ fun DrawScope.drawTank(tank: Tank, time: Float, night: Float, food: List<FloatAr
         }, wc, style = Stroke(width = 5f, cap = StrokeCap.Round))
     }
 
-    // arredi in primo piano
     for (d in decor.filter { !it.back }.sortedBy { it.base }) drawDecor(d, d.x * w, d.base * h, k, time, night)
 
-    // pesci
+    // mangime
+    for (p in food) {
+        val c = Offset(p[0] * w, p[1] * h)
+        drawCircle(Color(0xFFB07A2E), 4.5f, c)
+        drawCircle(Color(0xFFE9B96E), 3.2f, Offset(c.x - 0.6f, c.y - 0.6f))
+    }
+
     for (f in tank.fish) {
         drawFish(
             f.species, fishX(f, w), fishY(f, h), fishLength(f, w), f.facing,
@@ -930,9 +1208,6 @@ fun DrawScope.drawTank(tank: Tank, time: Float, night: Float, food: List<FloatAr
         }
     }
 
-    // mangime
-    for (p in food) drawCircle(Color(0xFFE9B96E), 4f, Offset(p[0] * w, p[1] * h))
-
     if (effects) {
         for (b in bubbles) {
             val y = h - ((time * b.speed + b.offset) % (h * 0.95f))
@@ -942,15 +1217,151 @@ fun DrawScope.drawTank(tank: Tank, time: Float, night: Float, food: List<FloatAr
         }
     }
 
-    if (tank.glass > 0.4f) {
-        drawRect(Color(0xFF6B9E4A).copy(alpha = ((tank.glass - 0.4f) * 0.5f).coerceIn(0f, 0.3f)))
+    // ---- acqua sporca: torbidità e particelle
+    val p = tank.pollution
+    val murk = ((p - 0.15f) / 0.85f).coerceIn(0f, 1f)
+    if (murk > 0f) {
+        drawRect(lerp(Color(0xFF7D8A3E), Color(0xFF2A2E16), night).copy(alpha = murk * 0.5f))
+        val n = (murk * specks.size).toInt()
+        for (i in 0 until n) {
+            val s = specks[i]
+            val x = (s[0] + sin(time * 0.3f * s[2] + s[3]) * 0.02f) * w
+            val y = ((s[1] + time * 0.006f * s[2]) % 0.86f) * h
+            drawCircle(Color(0xFF5E5428).copy(alpha = 0.55f), 1.5f + s[2] * 1.5f, Offset(x, y))
+        }
     }
+
+    // ---- vetro sporco: pulito a mano con la spugna
+    if (fx != null && fx.cleaning) {
+        drawGlassDirtCells(fx.glassBefore, fx.grid)
+        if (fx.spongeX >= 0f) drawSponge(fx.spongeX, fx.spongeY, w)
+    } else {
+        drawGlassDirt(tank.glass)
+    }
+    if (fx != null) {
+        val sp = fx.now - fx.sparkleStart
+        if (sp in 0f..1.4f) {
+            val r = Random(4)
+            for (i in 0 until 14) {
+                val a = (1f - sp / 1.4f) * (0.6f + 0.4f * sin(sp * 12f + i))
+                drawSparkle(Offset(r.nextFloat() * w, r.nextFloat() * h * 0.85f), 6f + r.nextFloat() * 10f, Color.White.copy(alpha = a.coerceIn(0f, 1f)))
+            }
+        }
+    }
+
+    // ---- cerchi dei colpi sul vetro
+    if (fx != null) {
+        for (r in fx.ripples) {
+            val a = (1f - r[2] / 0.9f).coerceIn(0f, 1f)
+            drawCircle(Color.White.copy(alpha = a * 0.7f), 12f + r[2] * 170f, Offset(r[0], r[1]), style = Stroke(width = 3f))
+            drawCircle(Color.White.copy(alpha = a * 0.4f), 6f + r[2] * 100f, Offset(r[0], r[1]), style = Stroke(width = 2f))
+        }
+    }
+
     if (night > 0f) drawRect(Color(0xFF02101A).copy(alpha = night * 0.22f))
 }
 
-fun updateFish(tank: Tank, dt: Float, night: Float) {
+private fun DrawScope.drawGlassDirt(g: Float) {
+    if (g <= 0.05f) return
+    val w = size.width
+    val h = size.height
+    drawRect(Color(0xFF6B9E4A).copy(alpha = (g * 0.28f).coerceIn(0f, 0.28f)))
+    for (a in algae) {
+        val amt = ((g - a[3] * 0.7f) * 2f).coerceIn(0f, 1f)
+        if (amt <= 0f) continue
+        val r = w * 0.035f * a[2] * (0.5f + amt * 0.5f)
+        drawCircle(Color(0xFF4F8A3A).copy(alpha = 0.45f * amt), r, Offset(a[0] * w, a[1] * h))
+        drawCircle(Color(0xFF6FAE52).copy(alpha = 0.35f * amt), r * 0.55f, Offset(a[0] * w + r * 0.3f, a[1] * h - r * 0.2f))
+    }
+}
+
+private fun DrawScope.drawGlassDirtCells(g: Float, grid: BooleanArray) {
+    val w = size.width
+    val h = size.height
+    val cw = w / GRID_COLS
+    val ch = h / GRID_ROWS
+    val tintC = Color(0xFF6B9E4A).copy(alpha = (g * 0.32f).coerceIn(0.12f, 0.32f))
+    for (row in 0 until GRID_ROWS) for (col in 0 until GRID_COLS) {
+        if (!grid[row * GRID_COLS + col]) drawRect(tintC, Offset(col * cw, row * ch), Size(cw + 1f, ch + 1f))
+    }
+    for (a in algae) {
+        val col = (a[0] * GRID_COLS).toInt().coerceIn(0, GRID_COLS - 1)
+        val row = (a[1] * GRID_ROWS).toInt().coerceIn(0, GRID_ROWS - 1)
+        if (grid[row * GRID_COLS + col]) continue
+        val amt = ((g - a[3] * 0.7f) * 2f).coerceIn(0.3f, 1f)
+        val r = w * 0.035f * a[2] * (0.5f + amt * 0.5f)
+        drawCircle(Color(0xFF4F8A3A).copy(alpha = 0.45f * amt), r, Offset(a[0] * w, a[1] * h))
+        drawCircle(Color(0xFF6FAE52).copy(alpha = 0.35f * amt), r * 0.55f, Offset(a[0] * w + r * 0.3f, a[1] * h - r * 0.2f))
+    }
+}
+
+private fun DrawScope.drawSponge(x: Float, y: Float, w: Float) {
+    val sw = w * 0.16f
+    val sh = w * 0.1f
+    drawRoundRect(Color.Black.copy(alpha = 0.15f), Offset(x - sw / 2f + 4f, y - sh / 2f + 6f), Size(sw, sh), CornerRadius(sh * 0.3f))
+    drawRoundRect(Color(0xFFFFD45C), Offset(x - sw / 2f, y - sh / 2f), Size(sw, sh * 0.7f), CornerRadius(sh * 0.3f))
+    drawRoundRect(Color(0xFF3FA879), Offset(x - sw / 2f, y - sh / 2f + sh * 0.6f), Size(sw, sh * 0.4f), CornerRadius(sh * 0.2f))
+    val r = Random(2)
+    for (i in 0 until 9) {
+        drawCircle(Color(0xFFE0A92E), 1.5f + r.nextFloat() * 2.5f, Offset(x - sw * 0.42f + r.nextFloat() * sw * 0.84f, y - sh * 0.42f + r.nextFloat() * sh * 0.45f))
+    }
+}
+
+private fun DrawScope.drawSparkle(c: Offset, r: Float, col: Color) {
+    drawPath(Path().apply {
+        moveTo(c.x, c.y - r)
+        quadraticBezierTo(c.x, c.y, c.x + r, c.y)
+        quadraticBezierTo(c.x, c.y, c.x, c.y + r)
+        quadraticBezierTo(c.x, c.y, c.x - r, c.y)
+        quadraticBezierTo(c.x, c.y, c.x, c.y - r)
+        close()
+    }, col)
+}
+
+// ---------------------------------------------------------------- movimento
+
+/** Colpo sul vetro: i pesci vicini scappano via dal punto (coordinate dei pesci). */
+fun knock(tank: Tank, ux: Float, uy: Float) {
+    for (f in tank.fish) {
+        val dx = f.x - ux
+        val dy = f.y - uy
+        var d = hypot(dx, dy)
+        val (nx, ny) = if (d < 0.001f) {
+            d = 0.001f; (Random.nextFloat() - 0.5f) to (Random.nextFloat() - 0.5f)
+        } else dx / d to dy / d
+        val power = (1f - d / 0.7f).coerceIn(0.15f, 1f)
+        f.tx = (f.x + nx * 0.45f * power + (Random.nextFloat() - 0.5f) * 0.08f).coerceIn(0.05f, 0.95f)
+        f.ty = (f.y + ny * 0.35f * power).coerceIn(if (f.species.bottom) 0.78f else 0.05f, 0.94f)
+        f.scare = 0.6f + 1.2f * power
+        f.pause = 0f
+        if (abs(nx) > 0.1f) f.facing = if (nx > 0f) 1f else -1f
+    }
+}
+
+fun updateFish(tank: Tank, dt: Float, night: Float, food: MutableList<FloatArray> = ArrayList()) {
     for (f in tank.fish) {
         val sp = f.species
+        if (f.scare > 0f) f.scare -= dt
+        var eating = false
+        if (food.isNotEmpty() && f.scare <= 0f) {
+            var best: FloatArray? = null
+            var bd = Float.MAX_VALUE
+            for (p in food) {
+                val d = hypot(p[0] - f.x, toFishY(p[1]) - f.y)
+                if (d < bd) { bd = d; best = p }
+            }
+            if (best != null) {
+                eating = true
+                f.tx = best[0].coerceIn(0.04f, 0.96f)
+                f.ty = toFishY(best[1]).coerceIn(0.04f, 0.95f)
+                f.pause = 0f
+                if (bd < 0.035f) {
+                    food.remove(best)
+                    f.pause = 0.35f
+                    eating = false
+                }
+            }
+        }
         if (f.pause > 0f) {
             f.pause -= dt
             f.vx *= 0.9f
@@ -959,7 +1370,7 @@ fun updateFish(tank: Tank, dt: Float, night: Float) {
             val dx = f.tx - f.x
             val dy = f.ty - f.y
             val d = hypot(dx, dy)
-            if (d < 0.03f) {
+            if (d < 0.03f && !eating) {
                 f.pause = Random.nextFloat() * (if (sp.shape == Shape.HORSE) 5f else 2.5f)
                 val mates = tank.fish.filter { it.speciesId == f.speciesId && it.id != f.id }
                 val meanX = if (mates.isEmpty()) 0.5f else mates.map { it.x }.average().toFloat()
@@ -971,11 +1382,13 @@ fun updateFish(tank: Tank, dt: Float, night: Float) {
                     sp.temper == Temper.SHY -> 0.45f + Random.nextFloat() * 0.45f
                     else -> 0.08f + Random.nextFloat() * 0.8f
                 }
-            } else {
+            } else if (d > 0.0001f) {
                 var speed = (0.05f + f.phase * 0.03f) * (1f - 0.65f * night)
                 if (sp.shape == Shape.HORSE) speed *= 0.35f
                 if (sp.bottom) speed *= 0.7f
                 if (f.sick) speed *= 0.5f
+                if (eating) speed *= 2.6f
+                if (f.scare > 0f) speed *= 4.5f
                 f.vx = dx / d * speed
                 f.vy = dy / d * speed
             }

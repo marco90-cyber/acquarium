@@ -64,6 +64,20 @@ data class Decor(
 
 data class Morph(val id: Int, val name: String, val color: Long, val amount: Float, val value: Float)
 
+data class SandStyle(
+    val id: String, val name: String, val price: Int,
+    val c1: Long, val c2: Long,
+    /** 0 granelli fini, 1 ghiaia, 2 ciottoli, 3 muschio */
+    val grain: Int, val grains: List<Long>,
+)
+
+data class BgStyle(
+    val id: String, val name: String, val price: Int,
+    val top: Long, val bottom: Long, val nightTop: Long, val nightBottom: Long,
+    /** 0 niente, 1 roccia, 2 piante, 3 rovine, 4 coralli, 5 dune, 6 abisso, 7 grotta */
+    val scene: Int,
+)
+
 data class Mission(val id: String, val title: String, val target: Int, val reward: Int)
 
 data class TankDef(
@@ -81,7 +95,7 @@ object Catalog {
     const val ADULT_AGE = 300f
     const val EGG_TIME = 180f
     const val BREED_COST = 50
-    const val CURE_COST = 25
+    const val CURE_COST = 10
     const val MAX_FILTER = 5
 
     val tanks = listOf(
@@ -153,6 +167,34 @@ object Catalog {
     )
     const val MUTATION = 0.10f
 
+    val sands = listOf(
+        SandStyle("auto", "Predefinita della vasca", 0, 0, 0, 0, emptyList()),
+        SandStyle("dorata", "Sabbia dorata", 60, 0xFFE6D29B, 0xFFD6BF86, 0, listOf(0xFFFFF3D6, 0xFFC9AE6E)),
+        SandStyle("bianca", "Sabbia corallina", 80, 0xFFF3E9CF, 0xFFE6D8B5, 0, listOf(0xFFFFFFFF, 0xFFF2B6B0)),
+        SandStyle("ghiaia", "Ghiaia di fiume", 80, 0xFFB59B76, 0xFF9C8462, 1, listOf(0xFF8A7458, 0xFFD2C1A0, 0xFF6E5A44)),
+        SandStyle("nera", "Sabbia vulcanica", 120, 0xFF4A4A50, 0xFF33343A, 0, listOf(0xFF8A8A94, 0xFF5E5E66)),
+        SandStyle("rosa", "Sabbia rosa", 120, 0xFFF2C4C4, 0xFFE3A9AE, 0, listOf(0xFFFFFFFF, 0xFFD98A96)),
+        SandStyle("colorata", "Ghiaia colorata", 150, 0xFFC9D6DF, 0xFFB3C2CC, 1, listOf(0xFFFF6B6B, 0xFFFFD93D, 0xFF6BCB77, 0xFF4D96FF, 0xFFC77DFF)),
+        SandStyle("ciottoli", "Ciottoli", 150, 0xFFA8A29A, 0xFF8F897F, 2, listOf(0xFFC9C3BA, 0xFF8A847A, 0xFF6F6A62)),
+        SandStyle("muschio", "Prato di muschio", 180, 0xFF6BAA5E, 0xFF4F8F48, 3, listOf(0xFF8FD17F, 0xFF3E7A39)),
+    )
+
+    val backgrounds = listOf(
+        BgStyle("auto", "Predefinito della vasca", 0, 0, 0, 0, 0, 0),
+        BgStyle("oceano", "Blu oceano", 80, 0xFF54B7CF, 0xFF1A6E9C, 0xFF1B5A7A, 0xFF08233A, 0),
+        BgStyle("laguna", "Laguna turchese", 100, 0xFF8FE6DA, 0xFF22A6B3, 0xFF1F5C66, 0xFF0A2A33, 0),
+        BgStyle("fiume", "Foresta di fiume", 120, 0xFF9CD3AA, 0xFF2F7F6B, 0xFF24503F, 0xFF0B241D, 2),
+        BgStyle("roccia", "Parete di roccia", 150, 0xFF6FB3C8, 0xFF24708F, 0xFF1D4A5C, 0xFF09202B, 1),
+        BgStyle("rovine", "Rovine sommerse", 200, 0xFF6AB0C9, 0xFF1D5F80, 0xFF1A4458, 0xFF071C29, 3),
+        BgStyle("barriera", "Barriera lontana", 200, 0xFF5CC6E0, 0xFF1B7FB0, 0xFF1A4E6B, 0xFF061E33, 4),
+        BgStyle("tramonto", "Tramonto", 220, 0xFFF7B79B, 0xFF2E6E9A, 0xFF4A3550, 0xFF0B1A33, 5),
+        BgStyle("abisso", "Abisso luminoso", 250, 0xFF2A4F7A, 0xFF050F24, 0xFF101E36, 0xFF02060F, 6),
+        BgStyle("grotta", "Grotta", 200, 0xFF4E8FA8, 0xFF173E52, 0xFF183847, 0xFF061319, 7),
+    )
+
+    fun sand(id: String): SandStyle = sands.firstOrNull { it.id == id } ?: sands[0]
+    fun bg(id: String): BgStyle = backgrounds.firstOrNull { it.id == id } ?: backgrounds[0]
+
     fun morph(i: Int): Morph = morphs.getOrElse(i) { morphs[0] }
 
     val daily = listOf(
@@ -198,6 +240,8 @@ class Fish(val id: Long, val speciesId: String, val morph: Int = 0, val sizeGene
     var favorite = false
     var sick = false
     val phase = Random.nextFloat()
+    /** Spavento dopo un colpo sul vetro (secondi, non salvato). */
+    var scare = 0f
 
     val species: Species get() = Catalog.byId(speciesId)
     val adult: Boolean get() = age >= Catalog.ADULT_AGE
@@ -214,6 +258,8 @@ class Tank(val def: TankDef) {
     var pollution = 0.1f
     var glass = 0.1f
     var filter = 1
+    var sand = "auto"
+    var bg = "auto"
 
     fun quality(): Float = (1f - (pollution * 0.9f + glass * 0.1f)).coerceIn(0f, 1f)
     fun plants(): Int = decor.sumOf { Catalog.decor(it)?.plant ?: 0 }
@@ -229,6 +275,8 @@ class Game {
     val discovered = mutableSetOf<String>()
     val claimed = mutableSetOf<String>()
     val goalsClaimed = mutableSetOf<String>()
+    /** Stili comprati, come "sand:id" o "bg:id". */
+    val styles = mutableSetOf<String>()
     /** Colori trovati, come "specie:colore". */
     val morphsFound = mutableSetOf<String>()
     var named = false
@@ -273,7 +321,7 @@ class Game {
         var income = 0f
         for (f in t.fish) {
             f.age += dt
-            f.hunger = min(1f, f.hunger + dt / 2400f * pace)
+            f.hunger = min(1f, f.hunger + dt / 7200f * pace)
             var target = 1f - f.hunger * 0.5f - t.pollution * 0.8f - t.glass * 0.1f
             if (n > t.def.capacity) target -= 0.2f
             when (f.species.temper) {
@@ -285,11 +333,16 @@ class Game {
             target = target.coerceIn(0f, 1f)
             f.happiness += (target - f.happiness) * min(1f, dt * 0.02f)
             if (!f.sick) {
-                val risk = max(0f, t.pollution - 0.5f) + max(0f, f.hunger - 0.8f)
+                val risk = max(0f, t.pollution - 0.5f) + max(0f, f.hunger - 0.9f)
                 if (risk > 0f && Random.nextFloat() < risk * dt * 0.0004f * pace) f.sick = true
                 f.health = min(1f, f.health + dt * 0.0003f)
             } else {
                 f.health = max(0.15f, f.health - dt * 0.0002f)
+                // in acqua pulita e a pancia piena guariscono anche da soli, piano piano
+                if (t.pollution < 0.3f && f.hunger < 0.5f && Random.nextFloat() < dt * 0.0003f) {
+                    f.sick = false
+                    f.health = 0.6f
+                }
             }
             val grown = if (f.adult) 1f else 0.3f
             income += f.happiness * 0.012f * (1 + f.species.rarity) * grown * Catalog.morph(f.morph).value
@@ -466,6 +519,51 @@ class Game {
         f.health = 0.7f
     }
 
+    fun sickCount(): Int = fish.count { it.sick }
+
+    /** Curarli tutti insieme costa il 20% in meno. */
+    fun cureAllCost(): Int = (sickCount() * Catalog.CURE_COST * 0.8f).toInt().coerceAtLeast(if (sickCount() > 0) 1 else 0)
+
+    fun cureAll() {
+        val n = sickCount()
+        if (n == 0) return
+        val cost = cureAllCost()
+        if (coins < cost) {
+            events.add("Monete insufficienti")
+            return
+        }
+        coins -= cost
+        for (f in fish) if (f.sick) {
+            f.sick = false
+            f.health = 0.7f
+        }
+        events.add(if (n == 1) "Pesce curato" else "$n pesci curati")
+    }
+
+    fun ownsStyle(key: String): Boolean = key.endsWith(":auto") || key in styles
+
+    fun useSand(id: String) {
+        val st = Catalog.sand(id)
+        val key = "sand:$id"
+        if (!ownsStyle(key)) {
+            if (coins < st.price) { events.add("Monete insufficienti"); return }
+            coins -= st.price
+            styles.add(key)
+        }
+        tank.sand = id
+    }
+
+    fun useBg(id: String) {
+        val st = Catalog.bg(id)
+        val key = "bg:$id"
+        if (!ownsStyle(key)) {
+            if (coins < st.price) { events.add("Monete insufficienti"); return }
+            coins -= st.price
+            styles.add(key)
+        }
+        tank.bg = id
+    }
+
     fun canBreed(a: Fish?, b: Fish?): Boolean {
         if (a == null || b == null || a.id == b.id) return false
         return a.adult && b.adult && !a.sick && !b.sick && eggs.size < 3 && coins >= Catalog.BREED_COST
@@ -560,6 +658,7 @@ class Game {
         o.put("goalsClaimed", JSONArray(goalsClaimed.toList()))
         o.put("morphsFound", JSONArray(morphsFound.toList()))
         o.put("named", named)
+        o.put("styles", JSONArray(styles.toList()))
         o.put("rareBorn", rareBorn)
         o.put("mWater", mWater)
         o.put("mSell", mSell)
@@ -570,6 +669,8 @@ class Game {
             tj.put("pollution", t.pollution.toDouble())
             tj.put("glass", t.glass.toDouble())
             tj.put("filter", t.filter)
+            tj.put("sand", t.sand)
+            tj.put("bg", t.bg)
             tj.put("decor", JSONArray(t.decor.toList()))
             tj.put("fish", fishJson(t.fish))
             tj.put("eggs", eggsJson(t.eggs))
@@ -674,6 +775,7 @@ class Game {
             g.goalsClaimed.addAll(strings(o.optJSONArray("goalsClaimed")))
             g.morphsFound.addAll(strings(o.optJSONArray("morphsFound")))
             g.named = o.optBoolean("named", false)
+            g.styles.addAll(strings(o.optJSONArray("styles")))
             g.rareBorn = o.optBoolean("rareBorn", false)
             g.mWater = o.optInt("mWater", 0)
             g.mSell = o.optInt("mSell", 0)
@@ -695,6 +797,8 @@ class Game {
                     t.pollution = tj.optDouble("pollution", 0.1).toFloat()
                     t.glass = tj.optDouble("glass", 0.1).toFloat()
                     t.filter = tj.optInt("filter", 1)
+                    t.sand = tj.optString("sand", "auto")
+                    t.bg = tj.optString("bg", "auto")
                     t.decor.addAll(strings(tj.optJSONArray("decor")))
                     readFish(tj.optJSONArray("fish"), t.fish)
                     readEggs(tj.optJSONArray("eggs"), t.eggs)

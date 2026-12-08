@@ -2,6 +2,8 @@
 
 Gioco Android rilassante: gestionale di un acquario. Kotlin + Jetpack Compose, tutto offline.
 
+- Pulizia del vetro a mano con la spugna, acqua sporca visibile, pesci che mangiano e si spaventano al tocco
+- 8 sabbie e 9 sfondi, cura di tutti i malati insieme
 - Genetica: 7 colori ereditabili con mutazioni e taglia, nomi ai pesci
 - Missioni di oggi e traguardi permanenti, economia più veloce
 - Tre vasche: Vasca 1 (mista), Fiume (acqua dolce) e Barriera (acqua salata)

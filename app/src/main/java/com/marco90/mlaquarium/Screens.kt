@@ -43,6 +43,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -245,7 +246,7 @@ fun CollectionScreen(vm: GameViewModel) {
                     contentAlignment = Alignment.Center,
                 ) {
                     Canvas(Modifier.size(110.dp, 64.dp)) {
-                        drawFish(sp, size.width / 2f, size.height / 2f, if (sp.shape == Shape.HORSE) 48f else 70f, 1f, 0f, silhouette = !known)
+                        drawFish(sp, size.width / 2f, size.height / 2f, size.width * if (sp.shape == Shape.HORSE) 0.42f else 0.64f, 1f, 0f, silhouette = !known)
                     }
                 }
                 Column(Modifier.padding(horizontal = 4.dp, vertical = 2.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -374,33 +375,58 @@ fun BreedingScreen(vm: GameViewModel) {
             enabled = g.canBreed(a, b),
         )
 
+        val sick = g.sickCount()
+        if (sick > 0) {
+            Panel(pad = 14.dp) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column(Modifier.weight(1f)) {
+                        Text(if (sick == 1) "1 pesce malato" else "$sick pesci malati", color = C.ink, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
+                        Text("I malati non possono riprodursi", color = C.sub, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                    PillButton("Cura tutti · ${money(g.cureAllCost())}", { vm.act { cureAll() } }, enabled = g.coins >= g.cureAllCost())
+                }
+            }
+        }
+
         Text("Scegli due pesci adulti e sani", color = C.sub, fontSize = 13.sp, fontWeight = FontWeight.Bold)
         val adults = g.fish.filter { it.adult }
         if (adults.isEmpty()) {
             Text("Nessun pesce adulto: i piccoli crescono in 5 minuti.", color = C.sub, fontSize = 14.sp)
         } else {
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                for (f in adults) {
-                    val on = f.id in ids
-                    Column(
-                        Modifier
-                            .width(104.dp)
-                            .clip(RoundedCornerShape(18.dp))
-                            .background(if (on) C.chipBg else Color.White)
-                            .clickable {
-                                if (on) sel.remove(f.id) else {
-                                    if (sel.size >= 2) sel.removeAt(0)
-                                    sel.add(f.id)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (row in adults.chunked(4)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        for (f in row) {
+                            val on = f.id in ids
+                            Column(
+                                Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(if (on) C.chipBg else Color.White)
+                                    .clickable {
+                                        if (on) sel.remove(f.id) else {
+                                            if (sel.size >= 2) sel.removeAt(0)
+                                            sel.add(f.id)
+                                        }
+                                    }
+                                    .padding(vertical = 8.dp, horizontal = 4.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                Canvas(Modifier.fillMaxWidth().height(44.dp)) {
+                                    val len = size.width * if (f.species.shape == Shape.HORSE) 0.45f else 0.72f
+                                    drawFish(f.species, size.width / 2f, size.height / 2f, len, 1f, 0f, sick = f.sick, morph = f.morph)
                                 }
+                                Text(
+                                    f.label, color = C.ink, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    if (f.sick) "Malato" else "Sano",
+                                    color = if (f.sick) C.sellFg else C.greenFg, fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                                )
                             }
-                            .padding(8.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Canvas(Modifier.size(80.dp, 48.dp)) {
-                            drawFish(f.species, size.width / 2f, size.height / 2f, 56f, 1f, 0f, sick = f.sick, morph = f.morph)
                         }
-                        Text(f.label, color = C.ink, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
-                        Text(if (f.sick) "Malato" else "Sano", color = if (f.sick) C.sellFg else C.greenFg, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
                     }
                 }
             }
@@ -421,7 +447,7 @@ private fun Slot(f: Fish?) {
         ) {
             if (f != null) {
                 Canvas(Modifier.size(100.dp, 60.dp)) {
-                    drawFish(f.species, size.width / 2f, size.height / 2f, 64f, 1f, 0f, morph = f.morph)
+                    drawFish(f.species, size.width / 2f, size.height / 2f, size.width * if (f.species.shape == Shape.HORSE) 0.4f else 0.62f, 1f, 0f, morph = f.morph)
                 }
             } else {
                 Text("Scegli", color = C.sub, fontWeight = FontWeight.Bold, fontSize = 14.sp)

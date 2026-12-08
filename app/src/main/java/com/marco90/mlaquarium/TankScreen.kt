@@ -3,6 +3,7 @@ package com.marco90.mlaquarium
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -30,6 +31,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -66,6 +68,19 @@ fun TankScreen(
     var frame by remember { mutableLongStateOf(0L) }
     var boxSize by remember { mutableStateOf(IntSize.Zero) }
     var unlockAsk by remember { mutableStateOf<Int?>(null) }
+    val fx = remember { TankFx() }
+    val knocks = remember { ArrayList<Float>() }
+    var calmUntil by remember { mutableFloatStateOf(0f) }
+    var cleaning by remember { mutableStateOf(false) }
+    var cleaned by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(g.current) { cleaning = false; fx.cleaning = false }
+    fun finishCleaning() {
+        cleaning = false
+        fx.cleaning = false
+        fx.sparkleStart = fx.now
+        buzz()
+        vm.act { clean() }
+    }
     val haptic = LocalHapticFeedback.current
     fun buzz() {
         if (vm.haptics) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -79,13 +94,17 @@ fun TankScreen(
             androidx.compose.runtime.withFrameNanos { now ->
                 if (last != 0L) {
                     val dt = ((now - last) / 1_000_000_000f).coerceAtMost(0.05f)
-                    updateFish(vm.game.tank, dt, vm.night())
+                    fx.now += dt
                     val iter = food.iterator()
                     while (iter.hasNext()) {
                         val p = iter.next()
-                        p[1] += dt * 0.22f
-                        if (p[1] > 0.86f) iter.remove()
+                        if (p[1] < 0.865f) p[1] += dt * 0.07f
+                        p[0] += kotlin.math.sin(fx.now * 2f + p[2] * 3f) * dt * 0.004f
+                        p[2] += dt
+                        if (p[2] > 25f) iter.remove()
                     }
+                    updateFish(vm.game.tank, dt, vm.night(), food)
+                    fx.ripples.removeAll { r -> r[2] += dt; r[2] > 0.9f }
                 }
                 last = now
                 frame = now
@@ -166,7 +185,21 @@ fun TankScreen(
                 .weight(1f)
                 .clip(RoundedCornerShape(28.dp))
                 .onSizeChanged { boxSize = it }
-                .pointerInput(Unit) {
+                .pointerInput(cleaning) {
+                    if (cleaning) {
+                        detectDragGestures(
+                            onDragStart = { off ->
+                                cleaned = fx.scrub(off.x, off.y, size.width.toFloat(), size.height.toFloat())
+                            },
+                            onDragEnd = { fx.spongeX = -1f },
+                            onDragCancel = { fx.spongeX = -1f },
+                        ) { change, _ ->
+                            change.consume()
+                            cleaned = fx.scrub(change.position.x, change.position.y, size.width.toFloat(), size.height.toFloat())
+                            if (cleaned >= 0.9f) finishCleaning()
+                        }
+                        return@pointerInput
+                    }
                     detectTapGestures { off ->
                         val w = boxSize.width.toFloat()
                         val h = boxSize.height.toFloat()
@@ -182,6 +215,20 @@ fun TankScreen(
                             if (dx * dx + dy * dy < r * r) {
                                 buzz()
                                 onFish(best.id)
+                                return@detectTapGestures
+                            }
+                        }
+                        // colpo sul vetro: massimo 3 di fila, poi i pesci devono calmarsi
+                        val t = fx.now
+                        if (t >= calmUntil && w > 0f && h > 0f) {
+                            knocks.removeAll { t - it > 6f }
+                            knocks.add(t)
+                            fx.ripples.add(floatArrayOf(off.x, off.y, 0f))
+                            knock(vm.game.tank, off.x / w, toFishY(off.y / h))
+                            buzz()
+                            if (knocks.size >= 3) {
+                                calmUntil = t + 20f
+                                knocks.clear()
                             }
                         }
                     }
@@ -189,7 +236,56 @@ fun TankScreen(
         ) {
             Canvas(Modifier.fillMaxSize()) {
                 val t = frame / 1_000_000_000f
-                drawTank(vm.game.tank, t, vm.night(), food, vm.effects)
+                drawTank(vm.game.tank, t, vm.night(), food, vm.effects, fx)
+            }
+            if (cleaning) {
+                Row(
+                    Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = 10.dp)
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(Color.White.copy(alpha = 0.92f))
+                        .padding(start = 14.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        "Passa la spugna sul vetro · ${(cleaned * 100 / 0.9f).toInt().coerceAtMost(100)}%",
+                        color = C.chipFg, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold,
+                    )
+                    TextButton(onClick = { cleaning = false; fx.cleaning = false }) { Text("Annulla") }
+                }
+            }
+            val sick = g.sickCount()
+            if (sick > 0 && !cleaning) {
+                Row(
+                    Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = 10.dp)
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(Color.White.copy(alpha = 0.92f))
+                        .clickable(enabled = g.coins >= g.cureAllCost()) { buzz(); vm.act { cureAll() } }
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        if (sick == 1) "1 pesce malato · " else "$sick pesci malati · ",
+                        color = C.sellFg, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold,
+                    )
+                    Text("Cura tutti ${money(g.cureAllCost())}", color = C.chipFg, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
+                }
+            }
+            val calm = (calmUntil - fx.now).toInt()
+            if (calm > 0) {
+                Text(
+                    "I pesci si stanno calmando · $calm s",
+                    Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = 12.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(Color.Black.copy(alpha = 0.35f))
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                )
             }
         }
 
@@ -208,11 +304,23 @@ fun TankScreen(
 
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             ActionButton("Mangime", C.coinBg, {
-                repeat(14) { food.add(floatArrayOf(0.08f + Random.nextFloat() * 0.84f, Random.nextFloat() * 0.05f)) }
+                repeat(maxOf(8, g.fish.size * 2).coerceAtMost(30)) {
+                    food.add(floatArrayOf(0.15f + Random.nextFloat() * 0.7f, 0.02f + Random.nextFloat() * 0.06f, Random.nextFloat() * 2f - 2f))
+                }
                 buzz()
                 vm.act { feed() }
             }) { FoodIcon() }
-            ActionButton("Pulisci", C.chipBg, { buzz(); vm.act { clean() } }) { SparkleIcon() }
+            ActionButton(if (cleaning) "Strofina!" else "Pulisci", C.chipBg, {
+                buzz()
+                if (cleaning) {
+                    cleaning = false
+                    fx.cleaning = false
+                } else {
+                    fx.startCleaning(g.tank.glass)
+                    cleaned = 0f
+                    cleaning = true
+                }
+            }) { SparkleIcon() }
             ActionButton("Negozio", C.sellBg, onShop) { BagIcon() }
         }
     }
