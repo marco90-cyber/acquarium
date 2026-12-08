@@ -36,6 +36,18 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     var thermo by mutableIntStateOf(prefs.getInt("set_thermo", 0))
         private set
 
+    /** Posizione del termometro sul vetro (0..1 in larghezza e altezza). */
+    var thermoX by mutableStateOf(prefs.getFloat("set_thermoX", 0f))
+        private set
+    var thermoY by mutableStateOf(prefs.getFloat("set_thermoY", 0.4f))
+        private set
+
+    fun moveThermo(x: Float, y: Float) {
+        thermoX = x.coerceIn(0f, 1f)
+        thermoY = y.coerceIn(0f, 1f)
+        prefs.edit().putFloat("set_thermoX", thermoX).putFloat("set_thermoY", thermoY).apply()
+    }
+
     fun updateThermo(v: Int) { thermo = v; prefs.edit().putInt("set_thermo", v).apply() }
 
     fun updateAutoBreed(v: Boolean) {

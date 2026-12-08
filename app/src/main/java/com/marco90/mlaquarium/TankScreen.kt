@@ -6,6 +6,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -241,12 +244,7 @@ fun TankScreen(
                 drawTank(vm.game.tank, t, vm.night(), food, vm.effects, fx)
             }
             if (vm.thermo != 2 && !cleaning) {
-                Thermometer(
-                    vm, tank,
-                    Modifier
-                        .align(Alignment.CenterStart)
-                        .padding(start = 8.dp),
-                )
+                Thermometer(vm, tank, boxSize, { buzz() })
             }
             if (cleaning) {
                 Row(
@@ -380,9 +378,46 @@ fun TankScreen(
 
 /** Termometro attaccato al vetro: digitale o analogico, si cambia toccandolo. */
 @Composable
-private fun Thermometer(vm: GameViewModel, tank: Tank, modifier: Modifier) {
+private fun Thermometer(vm: GameViewModel, tank: Tank, box: IntSize, buzz: () -> Unit) {
     val ok = tank.fish.all { tank.temp >= it.species.bio.tMin - 0.05f && tank.temp <= it.species.bio.tMax + 0.05f }
-    val clickMod = modifier.clickable { vm.updateThermo(if (vm.thermo == 0) 1 else 0) }
+    var own by remember { mutableStateOf(IntSize.Zero) }
+    var dragging by remember { mutableStateOf(false) }
+    // posizione in pixel mentre lo trascini, poi salvata in frazioni della vasca
+    var px by remember { mutableFloatStateOf(-1f) }
+    var py by remember { mutableFloatStateOf(-1f) }
+    val pad = with(androidx.compose.ui.platform.LocalDensity.current) { 8.dp.toPx() }
+    val freeW = (box.width - own.width - pad * 2f).coerceAtLeast(0f)
+    val freeH = (box.height - own.height - pad * 2f).coerceAtLeast(0f)
+    val x = if (dragging && px >= 0f) px else pad + vm.thermoX * freeW
+    val y = if (dragging && py >= 0f) py else pad + vm.thermoY * freeH
+    val clickMod = Modifier
+        .offset { androidx.compose.ui.unit.IntOffset(x.toInt(), y.toInt()) }
+        .onSizeChanged { own = it }
+        .graphicsLayer {
+            val k = if (dragging) 1.12f else 1f
+            scaleX = k; scaleY = k
+            alpha = if (dragging) 0.9f else 1f
+        }
+        .pointerInput(box, own) {
+            detectDragGesturesAfterLongPress(
+                onDragStart = {
+                    dragging = true
+                    px = pad + vm.thermoX * freeW
+                    py = pad + vm.thermoY * freeH
+                    buzz()
+                },
+                onDragEnd = {
+                    dragging = false
+                    vm.moveThermo(if (freeW > 0f) (px - pad) / freeW else 0f, if (freeH > 0f) (py - pad) / freeH else 0f)
+                },
+                onDragCancel = { dragging = false },
+            ) { change, amount ->
+                change.consume()
+                px = (px + amount.x).coerceIn(pad, pad + freeW)
+                py = (py + amount.y).coerceIn(pad, pad + freeH)
+            }
+        }
+        .clickable { vm.updateThermo(if (vm.thermo == 0) 1 else 0) }
     if (vm.thermo == 0) {
         Column(clickMod, horizontalAlignment = Alignment.CenterHorizontally) {
             Box(Modifier.size(10.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.55f)))

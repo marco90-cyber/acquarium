@@ -68,7 +68,7 @@ fun SettingsScreen(
             }
             Divider()
             Text("Termometro in vasca", color = C.ink, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
-            Text("Attaccato al vetro, mostra la temperatura dell'acqua", color = C.sub, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Text("Attaccato al vetro: toccalo per cambiarlo, tienilo premuto per spostarlo", color = C.sub, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             Row(Modifier.padding(top = 10.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ChoiceChip("Digitale", vm.thermo == 0) { vm.updateThermo(0) }
                 ChoiceChip("Analogico", vm.thermo == 1) { vm.updateThermo(1) }
@@ -141,7 +141,7 @@ fun SettingsScreen(
 }
 
 object BuildInfo {
-    const val VERSION = "0.6.1"
+    const val VERSION = "0.6.2"
 }
 
 @Composable
