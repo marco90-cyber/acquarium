@@ -568,7 +568,7 @@ class Game {
         t.pollution = t.pollution.coerceIn(0f, 1f)
         // chi bruca le alghe rallenta lo sporco del vetro
         val grazing = 1f - min(0.6f, t.count(Trait.ALGAE) * 0.12f)
-        t.glass = min(1f, t.glass + dt * 0.00012f * pace * grazing)
+        t.glass = min(1f, t.glass + dt * 0.00005f * pace * grazing)
         // il riscaldatore porta l'acqua alla temperatura impostata, piano piano
         val dT = t.tempSet - t.temp
         t.temp += dT.coerceIn(-dt * 0.01f, dt * 0.01f)

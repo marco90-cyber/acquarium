@@ -1138,7 +1138,7 @@ class TankFx {
 
     fun startCleaning(glass: Float) {
         cleaning = true
-        glassBefore = maxOf(glass, 0.4f)
+        glassBefore = glass
         grid.fill(false)
         spongeX = -1f
     }
@@ -1658,7 +1658,9 @@ private fun DrawScope.drawGlassDirtCells(g: Float, grid: BooleanArray) {
     val h = size.height
     val cw = w / GRID_COLS
     val ch = h / GRID_ROWS
-    val tintC = Color(0xFF557F35).copy(alpha = (kotlin.math.sqrt(g) * 0.55f).coerceIn(0.3f, 0.55f))
+    // stessa intensità del vetro sporco normale: pulendo lo sporco non deve aumentare
+    val v = kotlin.math.sqrt(g)
+    val tintC = Color(0xFF557F35).copy(alpha = (v * 0.55f).coerceIn(0f, 0.55f) * 0.8f)
     for (row in 0 until GRID_ROWS) for (col in 0 until GRID_COLS) {
         if (!grid[row * GRID_COLS + col]) drawRect(tintC, Offset(col * cw, row * ch), Size(cw + 1f, ch + 1f))
     }
@@ -1666,7 +1668,8 @@ private fun DrawScope.drawGlassDirtCells(g: Float, grid: BooleanArray) {
         val col = (a[0] * GRID_COLS).toInt().coerceIn(0, GRID_COLS - 1)
         val row = (a[1] * GRID_ROWS).toInt().coerceIn(0, GRID_ROWS - 1)
         if (grid[row * GRID_COLS + col]) continue
-        val amt = ((kotlin.math.sqrt(g) - a[3] * 0.6f) * 2.2f).coerceIn(0.4f, 1f)
+        val amt = ((v - a[3] * 0.6f) * 2.2f).coerceIn(0f, 1f)
+        if (amt <= 0f) continue
         val r = w * 0.045f * a[2] * (0.5f + amt * 0.5f)
         drawCircle(Color(0xFF3F7A2A).copy(alpha = 0.7f * amt), r, Offset(a[0] * w, a[1] * h))
         drawCircle(Color(0xFF6FAE52).copy(alpha = 0.55f * amt), r * 0.6f, Offset(a[0] * w + r * 0.3f, a[1] * h - r * 0.2f))

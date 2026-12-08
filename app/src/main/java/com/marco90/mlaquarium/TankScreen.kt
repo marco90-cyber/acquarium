@@ -344,6 +344,8 @@ fun TankScreen(
                 if (cleaning) {
                     cleaning = false
                     fx.cleaning = false
+                } else if (g.tank.glass < 0.05f) {
+                    vm.act { events.add("Il vetro è già pulito") }
                 } else {
                     fx.startCleaning(g.tank.glass)
                     cleaned = 0f
