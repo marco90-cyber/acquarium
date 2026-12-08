@@ -74,6 +74,11 @@ fun TankScreen(
     var cleaning by remember { mutableStateOf(false) }
     var cleaned by remember { mutableFloatStateOf(0f) }
     LaunchedEffect(g.current) { cleaning = false; fx.cleaning = false }
+    val haptic = LocalHapticFeedback.current
+    fun buzz() {
+        if (vm.haptics) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+    }
+    val tank = g.tank
     fun finishCleaning() {
         cleaning = false
         fx.cleaning = false
@@ -81,11 +86,6 @@ fun TankScreen(
         buzz()
         vm.act { clean() }
     }
-    val haptic = LocalHapticFeedback.current
-    fun buzz() {
-        if (vm.haptics) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-    }
-    val tank = g.tank
     LaunchedEffect(g.current) { food.clear() }
 
     LaunchedEffect(vm) {
