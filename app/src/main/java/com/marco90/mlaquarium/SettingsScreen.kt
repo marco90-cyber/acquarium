@@ -67,6 +67,14 @@ fun SettingsScreen(
                 ChoiceChip("Notte", vm.dayMode == 2) { vm.updateDayMode(2) }
             }
             Divider()
+            Text("Termometro in vasca", color = C.ink, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
+            Text("Attaccato al vetro, mostra la temperatura dell'acqua", color = C.sub, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Row(Modifier.padding(top = 10.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ChoiceChip("Digitale", vm.thermo == 0) { vm.updateThermo(0) }
+                ChoiceChip("Analogico", vm.thermo == 1) { vm.updateThermo(1) }
+                ChoiceChip("Nascosto", vm.thermo == 2) { vm.updateThermo(2) }
+            }
+            Divider()
             Toggle("Bolle e raggi di luce", "Effetti animati nell'acqua", vm.effects, vm::updateEffects)
             Divider()
             Toggle("Schermo sempre acceso", "Per guardare la vasca come un quadro", vm.keepScreenOn, vm::updateScreenOn)
@@ -133,7 +141,7 @@ fun SettingsScreen(
 }
 
 object BuildInfo {
-    const val VERSION = "0.5.1"
+    const val VERSION = "0.6.0"
 }
 
 @Composable

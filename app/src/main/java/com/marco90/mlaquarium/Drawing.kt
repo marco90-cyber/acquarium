@@ -54,6 +54,7 @@ fun DrawScope.drawFish(
     sick: Boolean = false,
     silhouette: Boolean = false,
     morph: Int = 0,
+    scared: Float = 0f,
 ) {
     val s = length / 52f
     val gray = Color(0xFF9AA8AE)
@@ -65,6 +66,10 @@ fun DrawScope.drawFish(
         if (sick) r = lerp(r, gray, 0.55f)
         if (night > 0f) r = lerp(r, nightC, night * 0.45f)
         return r
+    }
+    if (!sp.isFish) {
+        drawCritter(sp, cx, cy, length, facing, time, { tint(recolor(it)) }, silhouette, scared.coerceIn(0f, 1f))
+        return
     }
     if (sp.shape == Shape.HORSE) {
         drawSeahorse(sp, cx, cy, s, facing, time, { tint(recolor(it)) }, silhouette)
@@ -208,7 +213,7 @@ fun DrawScope.drawFish(
             drawCircle(Color.White.copy(alpha = 0.9f), 0.7f, Offset(44.6f, eyeY - 0.8f))
             // bocca
             drawLine(Color.Black.copy(alpha = 0.25f), Offset(49.5f, 2.2f), Offset(51.5f, 1.4f), strokeWidth = 0.9f, cap = round)
-            if (sp.bottom) {
+            if (sp.bottom && sp.shape == Shape.FLAT) {
                 val bc = lerp(bodyC, Color.Black, 0.3f)
                 drawLine(bc, Offset(50f, 2f), Offset(55f, 5f), strokeWidth = 0.7f, cap = round)
                 drawLine(bc, Offset(49f, 3f), Offset(53f, 7f), strokeWidth = 0.7f, cap = round)
@@ -303,6 +308,24 @@ private fun DrawScope.drawPattern(sp: Species, hh: Float, acc: Color, bodyC: Col
             }
             for ((px, py) in spotPts.take(6)) drawCircle(Color(0xFF3DDC97), 1.1f, Offset(px, py * hh / 18f))
         }
+        11 -> { // corydoras panda: maschera sull'occhio, macchia sul dorso e alla coda
+            drawRect(acc, Offset(39f, -hh * 1.2f), Size(7f, hh * 1.6f))
+            drawOval(acc, Offset(16f, -hh * 1.3f), Size(13f, hh * 0.9f))
+            drawCircle(acc, hh * 0.45f, Offset(2f, 0f))
+        }
+        12 -> { // rasbora arlecchino: triangolo nero
+            drawPath(Path().apply {
+                moveTo(14f, 0f); lineTo(33f, -hh * 0.85f); lineTo(33f, hh * 0.65f); close()
+            }, acc.copy(alpha = 0.9f))
+        }
+        13 -> { // ghiozzo neon: striscia azzurra elettrica
+            val shimmer = 0.8f + 0.2f * sin(time * 2.5f)
+            drawLine(lerp(acc, Color.White, 1f - shimmer), Offset(0f, -hh * 0.25f), Offset(52f, -hh * 0.25f), strokeWidth = hh * 0.35f)
+        }
+        14 -> { // ghiozzo testa gialla: testa gialla e riga blu sulla guancia
+            drawRect(Color(0xFFFFD23F), Offset(34f, -hh * 1.2f), Size(20f, hh * 2.4f))
+            drawLine(acc, Offset(38f, hh * 0.15f), Offset(50f, hh * 0.05f), strokeWidth = 1.8f, cap = round)
+        }
     }
 }
 
@@ -358,6 +381,303 @@ private fun DrawScope.drawSeahorse(
             drawCircle(tint(Color(0xFF17323D)), 0.9f, Offset(1.9f, -21f))
         }
     }
+}
+
+// ====================================================================== INVERTEBRATI
+
+/**
+ * Disegna gamberetti, lumache, gamberi, stelle, ricci, paguri e anemoni.
+ * Il centro (cx, cy) sta circa a metà dell'animale; la testa guarda verso +x.
+ * [scared] (0..1) chiude lumache e paguri nel guscio e ritira i tentacoli dell'anemone.
+ */
+private fun DrawScope.drawCritter(
+    sp: Species, cx: Float, cy: Float, length: Float, facing: Float, time: Float,
+    col: (Color) -> Color, silhouette: Boolean, scared: Float,
+) {
+    val s = length / 52f
+    val body = col(Color(sp.body))
+    val second = col(Color(sp.tail))
+    val acc = col(Color(sp.accent))
+    val dark = col(Color(0xFF17323D))
+    withTransform({
+        translate(cx, cy)
+        scale(facing * s, s, Offset.Zero)
+    }) {
+        when (sp.kind) {
+            Kind.SHRIMP -> drawShrimp(sp, body, acc, dark, time, silhouette)
+            Kind.CRAYFISH -> drawCrayfish(body, second, acc, dark, time, silhouette)
+            Kind.SNAIL -> drawSnail(body, second, acc, dark, time, silhouette, scared)
+            Kind.STAR -> drawStar(body, acc, time, silhouette)
+            Kind.URCHIN -> drawUrchin(body, second, acc, time, silhouette)
+            Kind.HERMIT -> drawHermit(body, second, acc, dark, time, silhouette, scared)
+            Kind.ANEMONE -> drawAnemone(body, second, acc, time, silhouette, scared)
+            Kind.FISH -> {}
+        }
+    }
+}
+
+private fun DrawScope.drawShrimp(sp: Species, body: Color, acc: Color, dark: Color, time: Float, silhouette: Boolean) {
+    val legC = lerp(body, Color.Black, 0.25f).copy(alpha = 0.85f)
+    val longAnt = sp.pattern == 2
+    val antC = if (longAnt) Color.White.copy(alpha = if (silhouette) 0.6f else 0.95f) else legC
+    // antenne che ondeggiano
+    val a1 = sin(time * 3f) * 3f
+    val a2 = sin(time * 2.4f + 1f) * 3f
+    drawPath(Path().apply { moveTo(25f, -6f); quadraticBezierTo(40f, -20f, if (longAnt) 58f else 48f, -14f + a1) }, antC, style = st(0.8f))
+    drawPath(Path().apply { moveTo(25f, -6f); quadraticBezierTo(14f, -22f, if (longAnt) -22f else -6f, -20f + a2) }, antC, style = st(0.8f))
+    // zampe che camminano
+    for (i in 0 until 5) {
+        val x = 8f + i * 3.6f
+        val k = sin(time * 9f + i * 1.3f) * 1.6f
+        drawLine(legC, Offset(x, 1f), Offset(x - 1.5f + k, 10f), strokeWidth = 0.9f, cap = round)
+    }
+    // pleopodi che vibrano sotto l'addome
+    for (i in 0 until 4) {
+        val x = 2f - i * 5f
+        val k = sin(time * 18f + i) * 1.3f
+        drawLine(legC, Offset(x, 3f), Offset(x - 2f + k, 7f), strokeWidth = 0.9f, cap = round)
+    }
+    // addome a segmenti, arcuato
+    val segs = List(6) { i ->
+        val x = 4f - i * 4.6f
+        val y = -3f + i * i * 0.28f
+        floatArrayOf(x, y, 6f - i * 0.45f, 5.4f - i * 0.4f)
+    }
+    for (sg in segs.reversed()) drawOval(body, Offset(sg[0] - sg[2], sg[1] - sg[3]), Size(sg[2] * 2f, sg[3] * 2f))
+    val last = segs.last()
+    // ventaglio della coda
+    for (k in -1..1) {
+        drawPath(Path().apply {
+            moveTo(last[0] - 1f, last[1])
+            quadraticBezierTo(last[0] - 6f, last[1] + k * 4f - 2f, last[0] - 9f, last[1] + k * 4.5f)
+            quadraticBezierTo(last[0] - 5f, last[1] + k * 4f + 2f, last[0] - 1f, last[1])
+            close()
+        }, body)
+    }
+    // carapace e rostro
+    drawOval(body, Offset(5f, -10f), Size(21f, 12f))
+    drawPath(Path().apply { moveTo(23f, -8f); lineTo(31f, -10f); lineTo(24f, -5f); close() }, body)
+    if (!silhouette) {
+        when (sp.pattern) {
+            1 -> { // Crystal Red: bande rosse su bianco
+                drawOval(acc, Offset(6f, -10f), Size(10f, 12f))
+                for (i in listOf(1, 3, 5)) {
+                    val sg = segs[i]
+                    drawOval(acc, Offset(sg[0] - sg[2], sg[1] - sg[3]), Size(sg[2] * 2f, sg[3] * 2f))
+                }
+            }
+            2 -> { // pulitore: banda rossa sul dorso con riga bianca
+                val back = Path().apply {
+                    moveTo(26f, -8f); cubicTo(14f, -12f, 0f, -9f, segs[3][0], segs[3][1] - segs[3][3])
+                    lineTo(last[0], last[1] - last[3])
+                }
+                drawPath(back, acc, style = st(4f))
+                drawPath(back, Color.White, style = st(0.9f))
+            }
+        }
+        drawOval(Color.White.copy(alpha = 0.25f), Offset(10f, -9f), Size(10f, 3f))
+        drawCircle(dark, 1.7f, Offset(24f, -8.5f))
+        drawCircle(Color.White.copy(alpha = 0.8f), 0.5f, Offset(24.5f, -9f))
+    }
+}
+
+private fun DrawScope.drawCrayfish(body: Color, second: Color, acc: Color, dark: Color, time: Float, silhouette: Boolean) {
+    val legC = lerp(body, Color.Black, 0.2f)
+    val a1 = sin(time * 2.2f) * 3f
+    drawPath(Path().apply { moveTo(24f, -6f); quadraticBezierTo(40f, -18f, 52f, -10f + a1) }, legC, style = st(0.9f))
+    drawPath(Path().apply { moveTo(24f, -6f); quadraticBezierTo(36f, -14f, 46f, -16f - a1) }, legC, style = st(0.9f))
+    for (i in 0 until 4) {
+        val x = 6f + i * 4f
+        val k = sin(time * 6f + i * 1.6f) * 1.8f
+        drawPath(Path().apply { moveTo(x, 2f); lineTo(x + 1f + k, 6f); lineTo(x - 1f + k, 10f) }, legC, style = st(1.1f))
+    }
+    // addome piatto e coda
+    for (i in 5 downTo 0) {
+        val x = 2f - i * 4.4f
+        drawOval(if (i % 2 == 0) body else second, Offset(x - 5f, -6f + i * 0.3f), Size(10f, 9f - i * 0.4f))
+    }
+    for (k in -1..1) {
+        drawPath(Path().apply {
+            moveTo(-22f, -2f); quadraticBezierTo(-28f, k * 5f - 3f, -31f, k * 5.5f - 1f)
+            quadraticBezierTo(-27f, k * 5f + 1f, -22f, -2f); close()
+        }, body)
+    }
+    // carapace
+    drawOval(body, Offset(3f, -11f), Size(24f, 13f))
+    // chele che si aprono e chiudono
+    val open = (sin(time * 1.8f) + 1f) * 9f
+    for ((dy, ph) in listOf(-1f to 0f, 3f to 1.2f)) {
+        drawPath(Path().apply { moveTo(22f, dy); quadraticBezierTo(28f, dy - 4f, 31f, dy - 3f) }, body, style = st(2.4f))
+        drawOval(body, Offset(30f, dy - 6f), Size(10f, 5.5f))
+        withTransform({ rotate(-open - ph * 4f, Offset(38f, dy - 4.5f)) }) {
+            drawPath(Path().apply { moveTo(38f, dy - 5.5f); lineTo(46f, dy - 5f); lineTo(38f, dy - 3.5f); close() }, body)
+        }
+        drawPath(Path().apply { moveTo(39f, dy - 3f); lineTo(46f, dy - 2f); lineTo(39f, dy - 1f); close() }, body)
+    }
+    if (!silhouette) {
+        drawOval(Color.White.copy(alpha = 0.22f), Offset(8f, -10f), Size(12f, 3.5f))
+        for (i in 0 until 5) drawLine(acc.copy(alpha = 0.5f), Offset(1f - i * 4.4f, -6f), Offset(1f - i * 4.4f, 1f), strokeWidth = 0.6f)
+        drawCircle(dark, 1.6f, Offset(25f, -10f))
+    }
+}
+
+private fun DrawScope.drawSnail(body: Color, foot: Color, acc: Color, dark: Color, time: Float, silhouette: Boolean, scared: Float) {
+    val out = 1f - scared
+    if (out > 0.05f) {
+        val wave = sin(time * 2f) * 0.8f
+        drawRoundRect(foot, Offset(-16f, 4f), Size(30f + 10f * out, 6f), CornerRadius(3f))
+        val hx = 12f + 10f * out
+        drawPath(Path().apply { moveTo(hx, 6f); quadraticBezierTo(hx + 3f, 0f, hx + 4f + wave, -4f * out) }, foot, style = st(1.3f))
+        drawPath(Path().apply { moveTo(hx - 1f, 6f); quadraticBezierTo(hx + 4f, 2f, hx + 7f - wave, -1f * out) }, foot, style = st(1.3f))
+        if (!silhouette) drawCircle(dark, 0.9f, Offset(hx + 1.5f, 4.5f))
+    }
+    val shell = Path().apply {
+        moveTo(-17f, 7f); cubicTo(-18f, -14f, 14f, -16f, 16f, 7f); close()
+    }
+    drawPath(shell, body)
+    if (!silhouette) {
+        clipPath(shell) {
+            for (i in -4..4) {
+                val x = i * 4.2f
+                drawPath(Path().apply { moveTo(x - 6f, -14f); quadraticBezierTo(x + 4f, -4f, x - 2f, 8f) }, acc, style = st(1.6f))
+            }
+            drawOval(Color.White.copy(alpha = 0.25f), Offset(-8f, -10f), Size(12f, 5f))
+        }
+        drawCircle(lerp(body, Color.White, 0.3f), 2.5f, Offset(-10f, -3f))
+        drawPath(shell, Color.Black.copy(alpha = 0.18f), style = st(0.8f))
+    }
+}
+
+private fun DrawScope.drawStar(body: Color, acc: Color, time: Float, silhouette: Boolean) {
+    withTransform({ scale(1f, 0.5f, Offset(0f, 6f)) }) {
+        val star = Path()
+        for (i in 0 until 5) {
+            val a = -PI.toFloat() / 2f + i * 2f * PI.toFloat() / 5f + sin(time * 0.7f + i * 1.7f) * 0.07f
+            val a0 = a - PI.toFloat() / 5f
+            val tip = Offset(cos(a) * 25f, 6f + sin(a) * 25f)
+            val inner = Offset(cos(a0) * 8f, 6f + sin(a0) * 8f)
+            if (i == 0) star.moveTo(inner.x, inner.y) else star.lineTo(inner.x, inner.y)
+            val c1 = Offset(cos(a - 0.18f) * 17f, 6f + sin(a - 0.18f) * 17f)
+            val c2 = Offset(cos(a + 0.18f) * 17f, 6f + sin(a + 0.18f) * 17f)
+            star.quadraticBezierTo(c1.x, c1.y, tip.x, tip.y)
+            val a1 = a + PI.toFloat() / 5f
+            star.quadraticBezierTo(c2.x, c2.y, cos(a1) * 8f, 6f + sin(a1) * 8f)
+        }
+        star.close()
+        drawPath(star, body)
+        if (!silhouette) {
+            clipPath(star) {
+                for (i in 0 until 5) {
+                    val a = -PI.toFloat() / 2f + i * 2f * PI.toFloat() / 5f
+                    var r = 6f
+                    while (r < 23f) {
+                        drawCircle(acc.copy(alpha = 0.55f), 1.3f, Offset(cos(a) * r, 6f + sin(a) * r))
+                        r += 3.5f
+                    }
+                }
+                drawCircle(Color.White.copy(alpha = 0.18f), 7f, Offset(-2f, 3f))
+            }
+            drawPath(star, Color.Black.copy(alpha = 0.15f), style = Stroke(0.8f))
+        }
+    }
+}
+
+private fun DrawScope.drawUrchin(body: Color, band: Color, spine: Color, time: Float, silhouette: Boolean) {
+    // aculei
+    for (i in 0 ..16) {
+        val a = PI.toFloat() * (1.05f + i * 0.9f / 16f) + sin(time * 1.1f + i * 0.8f) * 0.08f
+        val base = Offset(cos(a) * 13f, 8f + sin(a) * 15f)
+        val tip = Offset(cos(a) * 22f, 8f + sin(a) * 24f)
+        drawLine(spine, base, tip, strokeWidth = 1.3f, cap = round)
+    }
+    val dome = Path().apply { moveTo(-15f, 9f); cubicTo(-15f, -12f, 15f, -12f, 15f, 9f); close() }
+    drawPath(dome, body)
+    if (!silhouette) {
+        clipPath(dome) {
+            for (i in -2..2) {
+                val x = i * 6.5f
+                drawPath(Path().apply { moveTo(x * 0.3f, -8f); quadraticBezierTo(x, 0f, x * 1.1f, 10f) }, band, style = Stroke(2.6f))
+            }
+            drawOval(Color.White.copy(alpha = 0.2f), Offset(-8f, -6f), Size(9f, 4f))
+        }
+        // pezzetti di conchiglia che porta sopra
+        drawOval(Color(0xFFF2E6D0), Offset(-5f, -10f), Size(5f, 2.6f))
+        drawOval(Color(0xFFE8C9B8), Offset(3f, -8f), Size(4f, 2.2f))
+        for (i in 0 until 6) {
+            val x = -12f + i * 4.8f
+            drawLine(band.copy(alpha = 0.7f), Offset(x, 9f), Offset(x + sin(time * 3f + i) * 0.8f, 11f), strokeWidth = 0.6f)
+        }
+    }
+}
+
+private fun DrawScope.drawHermit(shellC: Color, legs: Color, ant: Color, dark: Color, time: Float, silhouette: Boolean, scared: Float) {
+    val out = scared < 0.5f
+    if (out) {
+        val a = sin(time * 2.6f) * 3f
+        drawPath(Path().apply { moveTo(14f, -4f); quadraticBezierTo(24f, -14f, 34f, -10f + a) }, ant, style = st(0.8f))
+        drawPath(Path().apply { moveTo(14f, -4f); quadraticBezierTo(22f, -16f, 30f, -16f - a) }, ant, style = st(0.8f))
+        for (i in 0 until 3) {
+            val k = sin(time * 8f + i * 2f) * 2f
+            val x0 = 7f + i * 2.5f
+            val mid = Offset(x0 + 5f + k, 3f)
+            val end = Offset(x0 + 7f + k * 1.3f, 10f)
+            drawLine(legs, Offset(x0, 0f), mid, strokeWidth = 2f, cap = round)
+            drawLine(legs, mid, end, strokeWidth = 1.8f, cap = round)
+            if (!silhouette) drawCircle(Color(0xFFFFB347), 0.8f, mid)
+        }
+        drawOval(legs, Offset(13f, -1f), Size(7f, 4.5f))
+        drawOval(legs, Offset(12f, 3f), Size(5f, 3.5f))
+        drawLine(ant, Offset(12f, -4f), Offset(15f, -11f), strokeWidth = 1f)
+        drawLine(ant, Offset(13f, -4f), Offset(18f, -10f), strokeWidth = 1f)
+        if (!silhouette) {
+            drawCircle(dark, 1.2f, Offset(15f, -11f))
+            drawCircle(dark, 1.2f, Offset(18f, -10f))
+        }
+    } else {
+        drawOval(legs, Offset(8f, -1f), Size(5f, 4f))
+    }
+    // conchiglia a spirale
+    val shell = Path().apply {
+        moveTo(10f, 8f); cubicTo(10f, -6f, 2f, -14f, -10f, -12f)
+        cubicTo(-22f, -10f, -24f, 2f, -18f, 8f); close()
+    }
+    drawPath(shell, shellC)
+    if (!silhouette) {
+        clipPath(shell) {
+            val line = lerp(shellC, Color.Black, 0.3f)
+            drawPath(Path().apply { moveTo(-18f, 6f); cubicTo(-20f, -6f, -4f, -12f, 2f, -2f) }, line, style = st(1f))
+            drawPath(Path().apply { moveTo(-14f, 6f); cubicTo(-16f, -3f, -6f, -6f, -3f, 1f) }, line, style = st(1f))
+            drawOval(Color.White.copy(alpha = 0.25f), Offset(-12f, -10f), Size(10f, 4f))
+        }
+        drawOval(lerp(shellC, Color.Black, 0.45f), Offset(5f, -3f), Size(6f, 11f))
+    }
+}
+
+private fun DrawScope.drawAnemone(tent: Color, column: Color, tip: Color, time: Float, silhouette: Boolean, scared: Float) {
+    val shrink = 1f - 0.7f * scared
+    val back = lerp(tent, Color.Black, 0.18f)
+    for (row in 0..1) {
+        val n = if (row == 0) 12 else 14
+        for (i in 0 until n) {
+            val bx = -14f + i * (28f / (n - 1)) + row * 1f
+            val len = (12f + ((i * 7 + row * 3) % 5) * 2f) * shrink
+            val dir = (bx / 14f) * 0.9f + sin(time * 1.3f + i * 0.5f + row) * 0.25f
+            val baseY = -4f + row * 2f
+            val end = Offset(bx + sin(dir) * len, baseY - cos(dir) * len)
+            val c = if (row == 0) back else tent
+            drawPath(Path().apply {
+                moveTo(bx, baseY); quadraticBezierTo(bx + sin(dir) * len * 0.4f, baseY - len * 0.6f, end.x, end.y)
+            }, c, style = st(2.8f))
+            if (!silhouette) {
+                val bulb = Offset(bx + sin(dir) * len * 0.78f, baseY - cos(dir) * len * 0.78f)
+                drawCircle(lerp(c, tip, 0.35f), 2.2f, bulb)
+                drawCircle(tip, 1.1f, end)
+            }
+        }
+    }
+    drawRoundRect(column, Offset(-9f, -2f), Size(18f, 12f), CornerRadius(4f))
+    drawOval(lerp(tent, Color.Black, 0.3f), Offset(-14f, -6f), Size(28f, 6f))
+    if (!silhouette) drawOval(Color.White.copy(alpha = 0.18f), Offset(-6f, 0f), Size(5f, 7f))
 }
 
 // ====================================================================== ARREDI
@@ -1200,10 +1520,13 @@ fun DrawScope.drawTank(tank: Tank, time: Float, night: Float, food: List<FloatAr
         drawCircle(Color(0xFFE9B96E), 3.2f, Offset(c.x - 0.6f, c.y - 0.6f))
     }
 
-    for (f in tank.fish) {
+    if (tank.aerator) drawAerator(w, h, time, night, effects)
+
+    // prima chi sta sul fondo (anemoni, stelle, gamberetti…), poi i pesci che ci nuotano davanti
+    for (f in tank.fish.sortedBy { if (it.species.kind == Kind.ANEMONE) 0 else if (it.species.isFish) 2 else 1 }) {
         drawFish(
             f.species, fishX(f, w), fishY(f, h), fishLength(f, w), f.facing,
-            time + f.phase * 10f, night, f.sick, morph = f.morph,
+            time + f.phase * 10f, night, f.sick, morph = f.morph, scared = f.scare,
         )
         if (!f.sick && f.favorite) {
             drawCircle(Color(0xFFF5B83D), 5f, Offset(fishX(f, w), fishY(f, h) - fishLength(f, w) * 0.5f))
@@ -1261,6 +1584,24 @@ fun DrawScope.drawTank(tank: Tank, time: Float, night: Float, food: List<FloatAr
     }
 
     if (night > 0f) drawRect(Color(0xFF02101A).copy(alpha = night * 0.22f))
+}
+
+/** Pompa con pietra porosa: una colonna di bollicine. */
+private fun DrawScope.drawAerator(w: Float, h: Float, time: Float, night: Float, effects: Boolean) {
+    val x = w * 0.93f
+    val by = h * 0.885f
+    val tube = lerp(Color(0xFFCFE3E8), Color(0xFF3A4C57), night * 0.6f).copy(alpha = 0.8f)
+    drawLine(tube, Offset(w * 0.985f, 0f), Offset(w * 0.985f, by - h * 0.02f), strokeWidth = 3f)
+    drawLine(tube, Offset(w * 0.985f, by - h * 0.02f), Offset(x, by - h * 0.005f), strokeWidth = 3f)
+    drawRoundRect(lerp(Color(0xFF8FA0A8), Color(0xFF2E3B42), night * 0.6f), Offset(x - w * 0.025f, by - h * 0.01f), Size(w * 0.05f, h * 0.022f), CornerRadius(6f))
+    if (!effects) return
+    for (i in 0 until 22) {
+        val sp = 0.55f + (i * 37 % 10) / 20f
+        val y = by - ((time * h * 0.22f * sp + i * h * 0.047f) % (by - h * 0.03f))
+        val xx = x + sin(time * 3f + i * 1.7f) * w * 0.008f * (1f - y / by)
+        val r = 1.5f + (i % 4) * 0.9f
+        drawCircle(Color.White.copy(alpha = 0.55f), r, Offset(xx, y), style = Stroke(1.2f))
+    }
 }
 
 private fun DrawScope.drawDivider(w: Float, h: Float, night: Float) {
@@ -1371,37 +1712,106 @@ fun knock(tank: Tank, ux: Float, uy: Float) {
             d = 0.001f; (Random.nextFloat() - 0.5f) to (Random.nextFloat() - 0.5f)
         } else dx / d to dy / d
         val power = (1f - d / 0.7f).coerceIn(0.15f, 1f)
-        f.tx = (f.x + nx * 0.45f * power + (Random.nextFloat() - 0.5f) * 0.08f).coerceIn(lo, hi)
-        f.ty = (f.y + ny * 0.35f * power).coerceIn(if (f.species.bottom) 0.78f else 0.05f, 0.94f)
+        val sp = f.species
         f.scare = 0.6f + 1.2f * power
+        f.cleanId = 0L
+        when (sp.kind) {
+            // si chiudono nel guscio o ritirano i tentacoli e restano fermi
+            Kind.SNAIL, Kind.HERMIT, Kind.ANEMONE, Kind.STAR, Kind.URCHIN -> {
+                f.tx = f.x; f.ty = f.y; f.vx = 0f; f.vy = 0f
+                f.scare = 2f + 2f * power
+                continue
+            }
+            // gamberetti e gamberi scattano all'indietro, senza girarsi
+            Kind.SHRIMP, Kind.CRAYFISH -> {
+                f.tx = (f.x - f.facing * (if (sp.kind == Kind.SHRIMP) 0.22f else 0.12f) * (0.5f + power)).coerceIn(lo, hi)
+                f.ty = f.y
+                f.pause = 0f
+                continue
+            }
+            Kind.FISH -> {}
+        }
+        f.tx = (f.x + nx * 0.45f * power + (Random.nextFloat() - 0.5f) * 0.08f).coerceIn(lo, hi)
+        f.ty = (f.y + ny * 0.35f * power).coerceIn(if (sp.bottom) 0.78f else 0.05f, 0.94f)
         f.pause = 0f
         if (abs(nx) > 0.1f) f.facing = if (nx > 0f) 1f else -1f
     }
+}
+
+/** Dove sta l'anemone che ospita i pagliacci (coordinate dei pesci), se c'è. */
+private fun hostOf(tank: Tank, f: Fish): Pair<Float, Float>? {
+    val live = tank.fish.firstOrNull { it.species.kind == Kind.ANEMONE && tank.sameSide(it, f) }
+    if (live != null) return live.x to (live.y - 0.12f)
+    if ("anemone" in tank.decor) {
+        val ax = Catalog.decor("anemone")!!.x
+        if (!tank.divider || (ax < 0.5f) == (f.side == 0)) return ax to 0.9f
+    }
+    return null
+}
+
+private fun crawlSpeed(k: Kind): Float = when (k) {
+    Kind.SHRIMP -> 0.45f
+    Kind.CRAYFISH -> 0.3f
+    Kind.HERMIT -> 0.22f
+    Kind.SNAIL -> 0.07f
+    Kind.STAR -> 0.06f
+    Kind.URCHIN -> 0.05f
+    Kind.ANEMONE -> 0f
+    Kind.FISH -> 1f
 }
 
 fun updateFish(tank: Tank, dt: Float, night: Float, food: MutableList<FloatArray> = ArrayList()) {
     for (f in tank.fish) {
         val sp = f.species
         val (lo, hi) = xRange(tank, f)
+        val maxY = if (sp.crawler) FLOOR_Y + 0.03f else 0.95f
         if (f.scare > 0f) f.scare -= dt
+        if (f.dash > 0f) f.dash -= dt
+        // chi sta fermo (anemone) o è chiuso nel guscio non si muove
+        val retracted = f.scare > 0f && sp.kind in setOf(Kind.SNAIL, Kind.HERMIT, Kind.ANEMONE, Kind.STAR, Kind.URCHIN)
+        if (sp.has(Trait.SESSILE) || retracted) {
+            f.vx = 0f; f.vy = 0f
+            continue
+        }
         var eating = false
-        if (food.isNotEmpty() && f.scare <= 0f) {
+        val slow = sp.kind == Kind.SNAIL || sp.kind == Kind.STAR || sp.kind == Kind.URCHIN
+        if (food.isNotEmpty() && f.scare <= 0f && !slow) {
             var best: FloatArray? = null
             var bd = Float.MAX_VALUE
             for (p in food) {
                 if (tank.divider && (p[0] < 0.5f) != (f.side == 0)) continue
+                // chi cammina sul fondo aspetta che il mangime arrivi giù
+                if (sp.crawler && p[1] < 0.8f) continue
                 val d = hypot(p[0] - f.x, toFishY(p[1]) - f.y)
                 if (d < bd) { bd = d; best = p }
             }
             if (best != null) {
                 eating = true
+                f.cleanId = 0L
                 f.tx = best[0].coerceIn(lo, hi)
-                f.ty = toFishY(best[1]).coerceIn(0.04f, 0.95f)
+                f.ty = if (sp.crawler) FLOOR_Y else toFishY(best[1]).coerceIn(0.04f, 0.95f)
                 f.pause = 0f
-                if (bd < 0.035f) {
+                val near = if (sp.crawler) abs(best[0] - f.x) < 0.035f else bd < 0.035f
+                if (near) {
                     food.remove(best)
                     f.pause = 0.35f
                     eating = false
+                }
+            }
+        }
+        // pulitori: seguono il pesce che stanno pulendo, che intanto si ferma
+        if (f.cleanId != 0L && !eating) {
+            val other = tank.fish.firstOrNull { it.id == f.cleanId }
+            f.cleanT += dt
+            if (other == null || f.cleanT > 7f || !tank.sameSide(other, f)) {
+                f.cleanId = 0L
+            } else {
+                f.tx = (other.x + other.facing * 0.03f).coerceIn(lo, hi)
+                f.ty = other.y.coerceIn(0.04f, maxY)
+                f.pause = 0f
+                if (hypot(other.x - f.x, other.y - f.y) < 0.06f) {
+                    other.pause = maxOf(other.pause, 0.6f)
+                    other.vx = 0f; other.vy = 0f
                 }
             }
         }
@@ -1413,31 +1823,68 @@ fun updateFish(tank: Tank, dt: Float, night: Float, food: MutableList<FloatArray
             val dx = f.tx - f.x
             val dy = f.ty - f.y
             val d = hypot(dx, dy)
-            if (d < 0.03f && !eating) {
-                f.pause = Random.nextFloat() * (if (sp.shape == Shape.HORSE) 5f else 2.5f)
+            if (d < 0.03f && !eating && f.cleanId == 0L) {
+                f.pause = Random.nextFloat() * when {
+                    sp.shape == Shape.HORSE -> 5f
+                    sp.has(Trait.GLASS) -> 7f
+                    sp.kind == Kind.SHRIMP -> 1.6f
+                    sp.crawler -> 4f
+                    else -> 2.5f
+                }
                 val mates = tank.fish.filter { it.speciesId == f.speciesId && it.id != f.id && tank.sameSide(it, f) }
                 val meanX = if (mates.isEmpty()) 0.5f else mates.map { it.x }.average().toFloat()
+                val meanY = if (mates.isEmpty()) 0.4f else mates.map { it.y }.average().toFloat()
                 var nx = lo + 0.04f + Random.nextFloat() * (hi - lo - 0.08f)
                 if (sp.temper == Temper.SOCIABLE) nx = 0.5f * nx + 0.5f * meanX
-                f.tx = nx.coerceIn(lo, hi)
-                f.ty = when {
+                if (sp.has(Trait.SCHOOL) && mates.isNotEmpty()) nx = 0.25f * nx + 0.75f * meanX
+                var ny = when {
+                    sp.crawler -> FLOOR_Y + Random.nextFloat() * 0.02f
                     sp.bottom -> 0.82f + Random.nextFloat() * 0.12f
                     sp.temper == Temper.SHY -> 0.45f + Random.nextFloat() * 0.45f
                     else -> 0.08f + Random.nextFloat() * 0.8f
                 }
+                if (sp.has(Trait.SCHOOL) && mates.isNotEmpty()) ny = (meanY + (Random.nextFloat() - 0.5f) * 0.16f).coerceIn(0.06f, 0.9f)
+                // Corydoras: ogni tanto uno scatto in superficie a prendere aria
+                if (sp.has(Trait.AIR) && Random.nextFloat() < 0.07f) {
+                    ny = 0.03f
+                    f.dash = 3f
+                    f.pause = 0f
+                }
+                // lumache, ricci e Ancistrus: a volte salgono sul vetro e ci restano attaccati
+                if (sp.has(Trait.GLASS) && Random.nextFloat() < 0.35f) ny = 0.15f + Random.nextFloat() * 0.75f
+                // pagliacci: quasi sempre vicino alla loro anemone
+                if (sp.has(Trait.CLOWN)) {
+                    val host = hostOf(tank, f)
+                    if (host != null && Random.nextFloat() < 0.75f) {
+                        nx = host.first + (Random.nextFloat() - 0.5f) * 0.1f
+                        ny = host.second + (Random.nextFloat() - 0.5f) * 0.08f
+                    }
+                }
+                // pulitori: ogni tanto vanno a pulire un pesce
+                if (sp.has(Trait.CLEANER) && Random.nextFloat() < 0.35f) {
+                    val client = tank.fish.filter { it.species.isFish && !it.species.has(Trait.CLEANER) && tank.sameSide(it, f) }.randomOrNull()
+                    if (client != null) { f.cleanId = client.id; f.cleanT = 0f }
+                }
+                f.tx = nx.coerceIn(lo, hi)
+                f.ty = ny.coerceIn(0.03f, maxY)
             } else if (d > 0.0001f) {
                 var speed = (0.05f + f.phase * 0.03f) * (1f - 0.65f * night)
                 if (sp.shape == Shape.HORSE) speed *= 0.35f
-                if (sp.bottom) speed *= 0.7f
+                if (sp.bottom && sp.isFish) speed *= 0.7f
+                if (sp.crawler) speed *= crawlSpeed(sp.kind)
                 if (f.sick) speed *= 0.5f
                 if (eating) speed *= 2.6f
+                if (f.dash > 0f) speed *= 3f
+                if (f.cleanId != 0L) speed *= 1.6f
                 if (f.scare > 0f) speed *= 4.5f
                 f.vx = dx / d * speed
                 f.vy = dy / d * speed
             }
         }
         f.x = (f.x + f.vx * dt).coerceIn(lo, hi)
-        f.y = (f.y + f.vy * dt).coerceIn(0.04f, 0.95f)
-        if (abs(f.vx) > 0.004f) f.facing = if (f.vx > 0f) 1f else -1f
+        f.y = (f.y + f.vy * dt).coerceIn(0.03f, maxY)
+        // gamberetti e gamberi spaventati scappano all'indietro senza girarsi
+        val backwards = f.scare > 0f && (sp.kind == Kind.SHRIMP || sp.kind == Kind.CRAYFISH)
+        if (abs(f.vx) > 0.004f && !backwards) f.facing = if (f.vx > 0f) 1f else -1f
     }
 }

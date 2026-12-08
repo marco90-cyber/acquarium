@@ -5,6 +5,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -203,6 +205,8 @@ fun FishSheet(vm: GameViewModel, fishId: Long, onDismiss: () -> Unit) {
     }
     var confirm by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf(false) }
+    var moving by remember { mutableStateOf(false) }
+    var info by remember { mutableStateOf(false) }
     var newName by remember { mutableStateOf(f.name) }
     val sp = f.species
     val mo = Catalog.morph(f.morph)
@@ -235,7 +239,7 @@ fun FishSheet(vm: GameViewModel, fishId: Long, onDismiss: () -> Unit) {
                 contentAlignment = Alignment.Center,
             ) {
                 Canvas(Modifier.fillMaxSize()) {
-                    drawFish(sp, size.width / 2f, size.height / 2f, minOf(size.width * 0.45f, size.height * if (sp.shape == Shape.HORSE) 0.75f else 1.3f), 1f, 0f, sick = f.sick, morph = f.morph)
+                    drawFish(sp, size.width / 2f, size.height / 2f, minOf(previewLength(sp, size.width) * 0.75f, size.height * if (sp.shape == Shape.HORSE) 0.75f else 1.3f), 1f, 0f, sick = f.sick, morph = f.morph)
                 }
             }
             Panel {
@@ -250,13 +254,29 @@ fun FishSheet(vm: GameViewModel, fishId: Long, onDismiss: () -> Unit) {
                     StatBar("Fame", f.hunger, C.sky, hungerText)
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (!sp.isFish) Tag(sp.kind.label)
                 Tag(sp.temper.label)
                 Tag(sp.water.short)
                 Tag(if (f.adult) "Adulto" else "Piccolo")
                 Tag("Taglia ${(f.sizeGene * 100).toInt()}%")
             }
             val t = g.tank
+            val env = t.habitat(sp)
+            if (env.isNotEmpty()) {
+                Panel(pad = 14.dp) {
+                    Text("Non sta bene in questa vasca", color = C.sellFg, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
+                    for (i in env) Text("• ${i.text}", color = C.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        "Cambia la temperatura nella pagina Acqua, oppure spostalo in un'altra vasca.",
+                        Modifier.padding(top = 6.dp), color = C.sub, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                    )
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                PillButton("Scheda specie", { info = true }, Modifier.weight(1f), container = Color.White, content = C.ink)
+                PillButton("Cambia vasca", { moving = true }, Modifier.weight(1f), container = C.chipBg, content = C.chipFg)
+            }
             val enemies = t.enemiesOf(f)
             if (enemies.isNotEmpty()) {
                 Panel(pad = 14.dp) {
@@ -327,6 +347,57 @@ fun FishSheet(vm: GameViewModel, fishId: Long, onDismiss: () -> Unit) {
         )
     }
 
+    if (info) SpeciesSheet(vm, sp) { info = false }
+
+    if (moving) {
+        AlertDialog(
+            onDismissRequest = { moving = false },
+            title = { Text("Sposta ${f.label}") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for (tk in g.tanks) {
+                        val here = g.tankOf(f) === tk
+                        val problem = if (here) null else g.moveProblem(f, tk.def.index)
+                        val warn = if (here || problem != null) emptyList() else tk.habitat(sp).filter { !it.hard }.map { it.text } +
+                            tk.conflictsWith(sp, tk.bestSide(sp)).map { (o, why) -> "${o.name}: $why" }
+                        Column(
+                            Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(if (here) C.chipBg else Color.White)
+                                .clickable(enabled = !here && problem == null) {
+                                    moving = false
+                                    vm.act { moveFish(f, tk.def.index) }
+                                }
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                        ) {
+                            Text(
+                                "${tk.def.name} · ${tk.def.kind.short} · ${vm.temp(tk.temp)}",
+                                color = if (problem == null) C.ink else C.sub, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold,
+                            )
+                            Text(
+                                when {
+                                    here -> "È qui adesso"
+                                    problem != null -> "✕ $problem"
+                                    warn.isNotEmpty() -> "⚠ " + warn.joinToString(" · ")
+                                    else -> "Va bene · ${tk.fish.size} su ${tk.def.capacity}"
+                                },
+                                color = when {
+                                    here -> C.chipFg
+                                    problem != null -> C.sellFg
+                                    warn.isNotEmpty() -> C.coinFg
+                                    else -> C.greenFg
+                                },
+                                fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { moving = false }) { Text("Chiudi") } },
+        )
+    }
+
     if (renaming) {
         AlertDialog(
             onDismissRequest = { renaming = false },
@@ -359,6 +430,8 @@ fun ShopSheet(vm: GameViewModel, onDismiss: () -> Unit) {
     val g = vm.game
     var page by remember { mutableIntStateOf(0) }
     var water by remember { mutableStateOf<Water?>(null) }
+    var group by remember { mutableIntStateOf(0) }
+    var info by remember { mutableStateOf<String?>(null) }
     val t = g.tank
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = C.bg) {
         Column(
@@ -377,7 +450,7 @@ fun ShopSheet(vm: GameViewModel, onDismiss: () -> Unit) {
                 CoinPill(g.coins)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ChoiceChip("Pesci", page == 0) { page = 0 }
+                ChoiceChip("Animali", page == 0) { page = 0 }
                 ChoiceChip("Arredi", page == 1) { page = 1 }
                 ChoiceChip("Fondale", page == 2) { page = 2 }
             }
@@ -389,23 +462,37 @@ fun ShopSheet(vm: GameViewModel, onDismiss: () -> Unit) {
                         ChoiceChip("Salata", water == Water.SALT) { water = Water.SALT }
                     }
                 }
-                val list = Catalog.all.filter { it.inShop && t.accepts(it) && (water == null || it.water == water) }
-                    .sortedBy { it.price }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ChoiceChip("Tutti", group == 0) { group = 0 }
+                    ChoiceChip("Pesci", group == 1) { group = 1 }
+                    ChoiceChip("Invertebrati", group == 2) { group = 2 }
+                }
+                val list = Catalog.all.filter {
+                    it.inShop && t.accepts(it) && (water == null || it.water == water) &&
+                        (group == 0 || (group == 1) == it.isFish)
+                }.sortedWith(compareBy({ t.blocker(it) != null }, { it.price }))
                 for (sp in list) {
+                    val blocked = t.blocker(sp)
                     ShopRow(
                         title = sp.name,
-                        subtitle = t.conflictsWith(sp, t.bestSide(sp)).firstOrNull()?.let { (o, _) -> "⚠ Non va d'accordo con: ${o.name}" }
-                            ?: ("${sp.temper.label}" + if (sp.rarity >= 3) " · raro" else ""),
+                        subtitle = blocked?.let { "✕ $it" }
+                            ?: t.conflictsWith(sp, t.bestSide(sp)).firstOrNull()?.let { (o, _) -> "⚠ Non va d'accordo con: ${o.name}" }
+                            ?: (sp.bio.sci + " · " + Units.range(sp.bio.tMin, sp.bio.tMax)),
                         price = sp.price,
                         owned = false,
-                        enabled = g.coins >= sp.price && !t.full(),
+                        enabled = blocked == null && g.coins >= sp.price && !t.full(),
                         onBuy = { vm.act { buyFish(sp.id) } },
+                        onInfo = { info = sp.id },
                     ) {
                         Canvas(Modifier.size(84.dp, 52.dp)) {
-                            drawFish(sp, size.width / 2f, size.height / 2f, size.width * if (sp.shape == Shape.HORSE) 0.42f else 0.62f, 1f, 0f)
+                            drawFish(sp, size.width / 2f, size.height / 2f, previewLength(sp, size.width), 1f, 0f)
                         }
                     }
                 }
+                Text(
+                    "Tocca un animale per leggere la sua scheda. Quelli con ✕ non possono vivere in questa vasca: cambia la temperatura nella pagina Acqua.",
+                    color = C.sub, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                )
                 Text("Posti in vasca: ${t.fish.size} su ${t.def.capacity}", color = C.sub, fontSize = 13.sp, fontWeight = FontWeight.Bold)
             } else if (page == 2) {
                 Text("Sabbia", color = C.ink, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
@@ -466,6 +553,7 @@ fun ShopSheet(vm: GameViewModel, onDismiss: () -> Unit) {
             }
         }
     }
+    info?.let { id -> SpeciesSheet(vm, Catalog.byId(id)) { info = null } }
 }
 
 @Composable
@@ -509,6 +597,7 @@ private fun ShopRow(
     owned: Boolean,
     enabled: Boolean,
     onBuy: () -> Unit,
+    onInfo: (() -> Unit)? = null,
     art: @Composable () -> Unit,
 ) {
     Row(
@@ -516,6 +605,7 @@ private fun ShopRow(
             .fillMaxWidth()
             .clip(RoundedCornerShape(20.dp))
             .background(Color.White)
+            .then(if (onInfo != null) Modifier.clickable(onClick = onInfo) else Modifier)
             .padding(10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),

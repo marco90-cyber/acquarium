@@ -240,6 +240,14 @@ fun TankScreen(
                 val t = frame / 1_000_000_000f
                 drawTank(vm.game.tank, t, vm.night(), food, vm.effects, fx)
             }
+            if (vm.thermo != 2 && !cleaning) {
+                Thermometer(
+                    vm, tank,
+                    Modifier
+                        .align(Alignment.CenterStart)
+                        .padding(start = 8.dp),
+                )
+            }
             if (cleaning) {
                 Row(
                     Modifier
@@ -318,7 +326,7 @@ fun TankScreen(
                 when { gl < 0.12f -> "Pulito"; gl < 0.35f -> "Opaco"; else -> "Sporco" },
                 when { gl < 0.12f -> C.greenFg; gl < 0.35f -> C.ink; else -> C.sellFg },
             )
-            InfoChip("Pesci", "${g.fish.size} su ${tank.def.capacity}", C.ink)
+            InfoChip("Abitanti", "${g.fish.size} su ${tank.def.capacity}", C.ink)
         }
 
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -365,6 +373,90 @@ fun TankScreen(
             },
             dismissButton = { TextButton(onClick = { unlockAsk = null }) { Text("Annulla") } },
         )
+    }
+}
+
+/** Termometro attaccato al vetro: digitale o analogico, si cambia toccandolo. */
+@Composable
+private fun Thermometer(vm: GameViewModel, tank: Tank, modifier: Modifier) {
+    val ok = tank.fish.all { tank.temp >= it.species.bio.tMin - 0.05f && tank.temp <= it.species.bio.tMax + 0.05f }
+    val clickMod = modifier.clickable { vm.updateThermo(if (vm.thermo == 0) 1 else 0) }
+    if (vm.thermo == 0) {
+        Column(clickMod, horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(Modifier.size(10.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.55f)))
+            Column(
+                Modifier
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(Color(0xFFE9EEF0))
+                    .padding(4.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(
+                    vm.temp(tank.temp).replace(" ", ""),
+                    Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(Color(0xFF1F2B2F))
+                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                    color = if (ok) Color(0xFF7CF29A) else Color(0xFFFF8A7A),
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                )
+                Box(
+                    Modifier
+                        .padding(top = 3.dp)
+                        .size(6.dp)
+                        .clip(CircleShape)
+                        .background(if (ok) Color(0xFF2FA879) else Color(0xFFE5534B)),
+                )
+            }
+        }
+    } else {
+        Column(clickMod, horizontalAlignment = Alignment.CenterHorizontally) {
+            Canvas(Modifier.size(width = 26.dp, height = 120.dp)) {
+                val w = size.width
+                val h = size.height
+                val tubeW = w * 0.32f
+                val x = w * 0.62f
+                val top = h * 0.04f
+                val bulbR = w * 0.26f
+                val bulbY = h - bulbR - 2f
+                val bottom = bulbY - bulbR * 0.6f
+                // vetro del tubo
+                drawRoundRect(Color.White.copy(alpha = 0.55f), Offset(x - tubeW / 2f, top), androidx.compose.ui.geometry.Size(tubeW, bulbY - top), androidx.compose.ui.geometry.CornerRadius(tubeW / 2f))
+                // scala: 16..32 °C, tacche ogni 2 °C
+                for (i in 0..8) {
+                    val y = bottom - (bottom - top - 6f) * i / 8f
+                    drawLine(Color.White.copy(alpha = 0.85f), Offset(x - tubeW / 2f - (if (i % 2 == 0) 8f else 5f), y), Offset(x - tubeW / 2f - 1f, y), strokeWidth = 2f)
+                }
+                // liquido
+                val frac = ((tank.temp - 16f) / 16f).coerceIn(0f, 1f)
+                val liquid = if (ok) Color(0xFFE5534B) else Color(0xFFFF7A1A)
+                val ly = bottom - (bottom - top - 6f) * frac
+                drawRoundRect(liquid, Offset(x - tubeW * 0.22f, ly), androidx.compose.ui.geometry.Size(tubeW * 0.44f, bulbY - ly), androidx.compose.ui.geometry.CornerRadius(tubeW * 0.22f))
+                drawCircle(liquid, bulbR, Offset(x, bulbY))
+                drawCircle(Color.White.copy(alpha = 0.5f), bulbR * 0.35f, Offset(x - bulbR * 0.3f, bulbY - bulbR * 0.3f))
+                // zona giusta per gli abitanti
+                val sps = tank.fish.map { it.species }
+                if (sps.isNotEmpty()) {
+                    val lo = ((sps.maxOf { it.bio.tMin } - 16f) / 16f).coerceIn(0f, 1f)
+                    val hi = ((sps.minOf { it.bio.tMax } - 16f) / 16f).coerceIn(0f, 1f)
+                    if (hi > lo) {
+                        val y1 = bottom - (bottom - top - 6f) * hi
+                        val y2 = bottom - (bottom - top - 6f) * lo
+                        drawLine(Color(0xFF7CF29A), Offset(x + tubeW / 2f + 3f, y1), Offset(x + tubeW / 2f + 3f, y2), strokeWidth = 3f)
+                    }
+                }
+            }
+            Text(
+                vm.temp(tank.temp).replace(" ", ""),
+                Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(Color.Black.copy(alpha = 0.3f))
+                    .padding(horizontal = 4.dp, vertical = 1.dp),
+                color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold,
+            )
+        }
     }
 }
 

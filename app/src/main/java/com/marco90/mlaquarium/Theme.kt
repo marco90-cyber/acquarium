@@ -219,8 +219,8 @@ fun Meter(label: String, value: String, pos: Float, zoneStart: Float, zoneEnd: F
             drawRoundRect(C.track, Offset(0f, top), Size(size.width, h), CornerRadius(h / 2f))
             drawRoundRect(
                 C.zone,
-                Offset(zoneStart * size.width, top),
-                Size((zoneEnd - zoneStart) * size.width, h),
+                Offset(zoneStart.coerceIn(0f, 1f) * size.width, top),
+                Size((zoneEnd.coerceAtMost(1f) - zoneStart.coerceAtLeast(0f)).coerceAtLeast(0f) * size.width, h),
                 CornerRadius(h / 2f),
             )
             val cx = pos.coerceIn(0f, 1f) * size.width

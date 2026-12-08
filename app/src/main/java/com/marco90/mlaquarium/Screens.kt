@@ -123,19 +123,56 @@ fun WaterScreen(vm: GameViewModel) {
 
         Panel {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                val temp = t.def.temp + p * 1.5f
-                val ph = t.def.ph - p
+                val ph = t.phNow()
                 val ammonia = p * 0.5f
                 val nitrates = p * 60f
-                Meter("Temperatura", vm.temp(temp), (temp - 20f) / 10f, 0.4f, 0.7f)
-                val phIdeal = (t.def.ph - 0.4f - 5.5f) / 4f
-                Meter("pH", "%.1f".format(ph), (ph - 5.5f) / 4f, phIdeal, phIdeal + 0.2f)
+                // zona verde = intervallo che va bene a tutti gli abitanti
+                val sps = t.fish.map { it.species }.distinctBy { it.id }
+                val tLo = sps.maxOfOrNull { it.bio.tMin } ?: (t.def.temp - 2f)
+                val tHi = sps.minOfOrNull { it.bio.tMax } ?: (t.def.temp + 2f)
+                Meter("Temperatura", vm.temp(t.temp), (t.temp - 16f) / 16f, (tLo - 16f) / 16f, (tHi - 16f) / 16f)
+                val pLo = sps.maxOfOrNull { it.bio.phMin } ?: (t.def.ph - 0.4f)
+                val pHi = sps.minOfOrNull { it.bio.phMax } ?: (t.def.ph + 0.2f)
+                Meter("pH", "%.1f".format(ph), (ph - 5f) / 4f, (pLo - 5f) / 4f, (pHi - 5f) / 4f)
+                val o2 = t.oxygen()
+                val o2Need = sps.maxOfOrNull { it.bio.o2Min } ?: 0.6f
+                Meter("Ossigeno", "%.1f mg/L · %d%%".format(t.oxygenMg(), (o2 * 100).toInt()), (o2 - 0.3f) / 0.7f, (o2Need - 0.3f) / 0.7f, 1f)
                 if (t.def.kind != TankKind.FRESH) {
                     val sal = 1.025f - p * 0.004f
                     Meter("Salinità", "%.3f".format(sal), (sal - 1.015f) / 0.015f, 0.47f, 0.8f)
                 }
                 Meter("Ammoniaca", "%.2f ppm".format(ammonia), ammonia, 0f, 0.25f)
                 Meter("Nitrati", "%.0f ppm".format(nitrates), nitrates / 80f, 0f, 0.31f)
+            }
+        }
+
+        HeaterPanel(vm)
+
+        Panel {
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("Aeratore", color = C.ink, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
+                    Text(
+                        if (t.aerator) "Acceso: le bollicine portano ossigeno" else "Più ossigeno per le specie che ne vogliono tanto",
+                        color = C.sub, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                    )
+                }
+                if (t.aerator) {
+                    Text("Acceso", color = C.greenFg, fontWeight = FontWeight.ExtraBold)
+                } else {
+                    PillButton("Compra · ${money(Catalog.AERATOR_PRICE)}", { vm.act { buyAerator() } }, enabled = g.coins >= Catalog.AERATOR_PRICE, container = C.coinBg, content = C.coinFg)
+                }
+            }
+            val lowO2 = t.fish.filter { t.oxygen() < it.species.bio.o2Min }.map { it.species.name }.distinct()
+            if (lowO2.isNotEmpty()) {
+                Text(
+                    "⚠ Poco ossigeno per: ${lowO2.joinToString(", ")}. Aiutano aeratore, filtro migliore, piante, acqua pulita e meno caldo.",
+                    Modifier.padding(top = 8.dp), color = C.coinFg, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                )
             }
         }
 
@@ -176,6 +213,39 @@ fun WaterScreen(vm: GameViewModel) {
     }
 }
 
+@Composable
+private fun HeaterPanel(vm: GameViewModel) {
+    val g = vm.game
+    val t = g.tank
+    Panel {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.weight(1f)) {
+                Text("Riscaldatore", color = C.ink, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
+                Text(
+                    if (kotlin.math.abs(t.tempSet - t.temp) < 0.1f) "L'acqua è a ${vm.temp(t.temp)}" else "Ora ${vm.temp(t.temp)} · sta andando a ${vm.temp(t.tempSet)}",
+                    color = C.sub, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                )
+            }
+            PillButton("−", { vm.act { setTemp(tank.tempSet - 0.5f) } }, enabled = t.tempSet > Catalog.TEMP_MIN, container = C.chipBg, content = C.chipFg)
+            Text(vm.temp(t.tempSet), color = C.ink, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
+            PillButton("+", { vm.act { setTemp(tank.tempSet + 0.5f) } }, enabled = t.tempSet < Catalog.TEMP_MAX, container = C.chipBg, content = C.chipFg)
+        }
+        val out = t.fish.map { it.species }.distinctBy { it.id }.filter { t.tempSet < it.bio.tMin || t.tempSet > it.bio.tMax }
+        if (out.isNotEmpty()) {
+            Text(
+                "⚠ A ${vm.temp(t.tempSet)} staranno male: " + out.joinToString(", ") { "${it.name} (${Units.range(it.bio.tMin, it.bio.tMax)})" },
+                Modifier.padding(top = 8.dp), color = C.sellFg, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+            )
+        } else if (t.fish.isNotEmpty()) {
+            Text("Va bene a tutti gli abitanti della vasca", Modifier.padding(top = 8.dp), color = C.greenFg, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+        }
+        Text(
+            "L'acqua cambia di circa 1 °C ogni minuto e mezzo. Più è calda, meno ossigeno contiene.",
+            Modifier.padding(top = 6.dp), color = C.sub, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+        )
+    }
+}
+
 // ---------------------------------------------------------------- COLLEZIONE
 
 @Composable
@@ -183,15 +253,19 @@ fun CollectionScreen(vm: GameViewModel) {
     @Suppress("UNUSED_VARIABLE") val tickRead = vm.tick
     val g = vm.game
     var filter by remember { mutableIntStateOf(0) }
+    var open by remember { mutableStateOf<String?>(null) }
     val list = Catalog.all.filter {
         when (filter) {
             1 -> it.id in g.discovered
             2 -> it.rarity >= 3
             3 -> it.water == Water.FRESH
             4 -> it.water == Water.SALT
+            5 -> it.isFish
+            6 -> !it.isFish
             else -> true
         }
     }
+    open?.let { id -> SpeciesSheet(vm, Catalog.byId(id)) { open = null } }
     LazyVerticalGrid(
         columns = GridCells.Fixed(2),
         modifier = Modifier.fillMaxSize(),
@@ -201,7 +275,7 @@ fun CollectionScreen(vm: GameViewModel) {
     ) {
         item(span = { GridItemSpan(2) }) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                ScreenHeader("Collezione", "Enciclopedia dei pesci", g.coins)
+                ScreenHeader("Collezione", "Enciclopedia di pesci e invertebrati", g.coins)
                 Panel(pad = 14.dp) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text("Specie scoperte", color = C.ink, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
@@ -223,6 +297,8 @@ fun CollectionScreen(vm: GameViewModel) {
                     ChoiceChip("Scoperte", filter == 1) { filter = 1 }
                     ChoiceChip("Dolce", filter == 3) { filter = 3 }
                     ChoiceChip("Salata", filter == 4) { filter = 4 }
+                    ChoiceChip("Pesci", filter == 5) { filter = 5 }
+                    ChoiceChip("Invertebrati", filter == 6) { filter = 6 }
                     ChoiceChip("Rare", filter == 2) { filter = 2 }
                 }
             }
@@ -234,6 +310,7 @@ fun CollectionScreen(vm: GameViewModel) {
                 Modifier
                     .clip(RoundedCornerShape(20.dp))
                     .background(Color.White)
+                    .clickable { open = sp.id }
                     .padding(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -246,11 +323,12 @@ fun CollectionScreen(vm: GameViewModel) {
                     contentAlignment = Alignment.Center,
                 ) {
                     Canvas(Modifier.size(110.dp, 64.dp)) {
-                        drawFish(sp, size.width / 2f, size.height / 2f, size.width * if (sp.shape == Shape.HORSE) 0.42f else 0.64f, 1f, 0f, silhouette = !known)
+                        drawFish(sp, size.width / 2f, size.height / 2f, previewLength(sp, size.width), 1f, 0f, silhouette = !known)
                     }
                 }
                 Column(Modifier.padding(horizontal = 4.dp, vertical = 2.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(if (known) sp.name else "???", color = C.ink, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
+                    Text(if (known) sp.name else "???", color = C.ink, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (known) Text(sp.bio.sci, color = C.sub, fontSize = 11.sp, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     if (known) {
                         Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                             for (i in 0 until 3) {
@@ -335,12 +413,12 @@ fun BreedingScreen(vm: GameViewModel) {
                 Spacer(Modifier.height(4.dp))
                 val same = a.speciesId == b.speciesId
                 if (same) {
-                    Variant(a.species, "92%", false)
+                    Variant(a.species, if (a.species.isFish) "92%" else "100%", false)
                 } else {
                     Variant(a.species, "46%", false)
                     Variant(b.species, "46%", false)
                 }
-                Variant(Catalog.byId(Catalog.rareFor(a.species.water)), "8%", true)
+                if (a.species.isFish && b.species.isFish) Variant(Catalog.byId(Catalog.rareFor(a.species.water)), "8%", true)
                 Spacer(Modifier.height(10.dp))
                 Text("Colore del piccolo", color = C.ink, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
                 Spacer(Modifier.height(4.dp))
@@ -368,6 +446,9 @@ fun BreedingScreen(vm: GameViewModel) {
             }
         }
 
+        if (a != null && b != null) g.breedProblem(a, b)?.let {
+            Text("✕ $it", color = C.sellFg, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+        }
         PillButton(
             "Avvia · ${Catalog.BREED_COST} monete",
             { if (a != null && b != null) vm.act { startBreeding(a, b) }; sel.clear() },
@@ -413,7 +494,7 @@ fun BreedingScreen(vm: GameViewModel) {
                                 horizontalAlignment = Alignment.CenterHorizontally,
                             ) {
                                 Canvas(Modifier.fillMaxWidth().height(44.dp)) {
-                                    val len = size.width * if (f.species.shape == Shape.HORSE) 0.45f else 0.72f
+                                    val len = previewLength(f.species, size.width) * 1.15f
                                     drawFish(f.species, size.width / 2f, size.height / 2f, len, 1f, 0f, sick = f.sick, morph = f.morph)
                                 }
                                 Text(
@@ -447,7 +528,7 @@ private fun Slot(f: Fish?) {
         ) {
             if (f != null) {
                 Canvas(Modifier.size(100.dp, 60.dp)) {
-                    drawFish(f.species, size.width / 2f, size.height / 2f, size.width * if (f.species.shape == Shape.HORSE) 0.4f else 0.62f, 1f, 0f, morph = f.morph)
+                    drawFish(f.species, size.width / 2f, size.height / 2f, previewLength(f.species, size.width), 1f, 0f, morph = f.morph)
                 }
             } else {
                 Text("Scegli", color = C.sub, fontWeight = FontWeight.Bold, fontSize = 14.sp)

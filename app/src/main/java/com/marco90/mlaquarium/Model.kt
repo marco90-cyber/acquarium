@@ -44,7 +44,26 @@ data class Species(
     val tailStyle: TailStyle = TailStyle.FORK,
     val bottom: Boolean = false,
     val inShop: Boolean = true,
-)
+    val kind: Kind = Kind.FISH,
+) {
+    val bio: Bio get() = Bios.of(id)
+    fun has(t: Trait): Boolean = t in bio.traits
+    val isFish: Boolean get() = kind == Kind.FISH
+    /** Animali che camminano sulla sabbia (non nuotano). */
+    val crawler: Boolean get() = kind != Kind.FISH
+    val canBreed: Boolean get() = !has(Trait.NO_BREED)
+}
+
+/** Unità di misura scelte nelle impostazioni (usate anche dai messaggi del gioco). */
+object Units {
+    var fahrenheit = false
+    fun t(c: Float): String = if (fahrenheit) "%.1f °F".format(c * 9f / 5f + 32f) else "%.1f °C".format(c)
+    fun range(a: Float, b: Float): String =
+        if (fahrenheit) "%.0f–%.0f °F".format(a * 9f / 5f + 32f, b * 9f / 5f + 32f) else "%.0f–%.0f °C".format(a, b)
+}
+
+/** Un problema di convivenza con la vasca: [hard] = non può proprio entrarci. */
+class Issue(val text: String, val hard: Boolean)
 
 data class Decor(
     val id: String,
@@ -98,6 +117,9 @@ object Catalog {
     const val CURE_COST = 10
     const val MAX_FILTER = 5
     const val DIVIDER_PRICE = 150
+    const val AERATOR_PRICE = 120
+    const val TEMP_MIN = 16f
+    const val TEMP_MAX = 32f
 
     /** Coppie di specie che non vanno d'accordo, con il motivo. */
     private val conflicts = listOf(
@@ -116,6 +138,37 @@ object Catalog {
         Triple("palla", "cavalluccio", "il pesce palla morde le pinne"),
         Triple("damigella", "cavalluccio", "la damigella è troppo vivace"),
         Triple("damigella", "mandarino", "la damigella gli ruba il cibo"),
+        // ---- nuove specie d'acqua dolce
+        Triple("angelo", "zanzara", "lo scalare mangia i pesciolini piccoli"),
+        Triple("angelo", "rasbora", "lo scalare può mangiare le rasbore"),
+        Triple("angelo", "cherry", "lo scalare mangia i gamberetti"),
+        Triple("angelo", "caridina", "lo scalare mangia i gamberetti"),
+        Triple("betta", "cherry", "il betta caccia i gamberetti"),
+        Triple("betta", "caridina", "il betta caccia i gamberetti"),
+        Triple("rosso", "cherry", "il pesce rosso mangia i gamberetti"),
+        Triple("rosso", "caridina", "il pesce rosso mangia i gamberetti"),
+        Triple("rosso", "zanzara", "il pesce rosso mangia i pesciolini piccoli"),
+        Triple("cpo", "cherry", "il gambero mangia i gamberetti"),
+        Triple("cpo", "caridina", "il gambero mangia i gamberetti"),
+        Triple("cpo", "corydoras", "il gambero pinza i pesci di fondo"),
+        Triple("cpo", "panda", "il gambero pinza i pesci di fondo"),
+        Triple("pleco", "ancistrus", "si contendono le tane"),
+        Triple("ancistrus", "discus", "l'Ancistrus si attacca alla pelle dei discus"),
+        // ---- nuove specie d'acqua salata
+        Triple("clarkii", "pagliaccio", "pagliacci di specie diverse litigano per l'anemone"),
+        Triple("clarkii", "rosa", "pagliacci di specie diverse litigano per l'anemone"),
+        Triple("viola", "chirurgo", "due chirurghi litigano"),
+        Triple("viola", "blu", "due chirurghi litigano"),
+        Triple("fiamma", "imperatore", "due pesci angelo litigano"),
+        Triple("palla", "lysmata", "il pesce palla mangia i gamberetti"),
+        Triple("palla", "riccio", "il pesce palla mangia i ricci"),
+        Triple("palla", "fromia", "il pesce palla mangia le stelle marine"),
+        Triple("palla", "archaster", "il pesce palla mangia le stelle marine"),
+        Triple("palla", "paguro", "il pesce palla mangia i paguri"),
+        Triple("anemone_viva", "cavalluccio", "l'anemone punge i cavallucci"),
+        Triple("anemone_viva", "farfalla", "il pesce farfalla mangia l'anemone"),
+        Triple("anemone_viva", "idolo", "l'idolo morde l'anemone"),
+        Triple("anemone_viva", "imperatore", "l'angelo imperatore morde l'anemone"),
     )
 
     /** Motivo per cui [a] non va d'accordo con [b], oppure null. */
@@ -127,9 +180,9 @@ object Catalog {
     }
 
     val tanks = listOf(
-        TankDef(0, "Fiume", TankKind.FRESH, 150, 14, 0, 26f, 7.0f),
+        TankDef(0, "Fiume", TankKind.FRESH, 150, 14, 0, 25f, 7.0f),
         TankDef(1, "Barriera", TankKind.SALT, 150, 12, 0, 25.5f, 8.2f),
-        TankDef(2, "Lago", TankKind.FRESH, 300, 22, 900, 24.5f, 7.2f),
+        TankDef(2, "Lago", TankKind.FRESH, 300, 22, 900, 23f, 7.2f),
         TankDef(3, "Oceano", TankKind.SALT, 300, 20, 1300, 25f, 8.3f),
     )
 
@@ -143,7 +196,7 @@ object Catalog {
         Species("platy", "Platy", 0xFFFF9F43, 0xFF3A3F47, 35, 1, Temper.SOCIABLE, F, sizeFactor = 0.8f, tailStyle = TailStyle.ROUND),
         Species("danio", "Danio zebra", 0xFFEDE7C8, 0xFFD9D1A8, 25, 1, Temper.SOCIABLE, F, pattern = 6, accent = 0xFF2B4F8C, sizeFactor = 0.75f, shape = Shape.SLIM),
         Species("rosso", "Pesce rosso", 0xFFFF8C2E, 0xFFFFB05C, 50, 1, Temper.SOCIABLE, F, sizeFactor = 1.05f, shape = Shape.ROUND, tailStyle = TailStyle.FAN),
-        Species("corydoras", "Corydoras", 0xFFD2C3A4, 0xFFBFAE8B, 45, 1, Temper.SHY, F, pattern = 4, accent = 0xFF5A4A35, sizeFactor = 0.8f, shape = Shape.FLAT, bottom = true),
+        Species("corydoras", "Corydoras bronzeo", 0xFFD2C3A4, 0xFFBFAE8B, 45, 1, Temper.SHY, F, pattern = 4, accent = 0xFF5A4A35, sizeFactor = 0.8f, shape = Shape.FLAT, bottom = true),
         Species("angelo", "Angelo (Scalare)", 0xFFE9E2B8, 0xFFC9BE82, 140, 2, Temper.SHY, F, pattern = 7, accent = 0xFF2E2A22, sizeFactor = 1.15f, shape = Shape.TALL),
         Species("betta", "Betta lilla", 0xFF8E7CC3, 0xFFB7A8E6, 220, 3, Temper.TERRITORIAL, F, sizeFactor = 1.1f, tailStyle = TailStyle.LONG),
         Species("gourami", "Gourami perlato", 0xFFBDB6DB, 0xFF9D95C7, 120, 2, Temper.SHY, F, pattern = 4, accent = 0xFFFFFFFF, sizeFactor = 1.05f, tailStyle = TailStyle.ROUND),
@@ -151,6 +204,14 @@ object Catalog {
         Species("pleco", "Pleco", 0xFF7A6852, 0xFF63533F, 90, 2, Temper.SHY, F, pattern = 4, accent = 0xFFE8D9B5, sizeFactor = 1.1f, shape = Shape.FLAT, bottom = true),
         Species("discus", "Discus", 0xFFE8674F, 0xFFD9553D, 300, 3, Temper.SHY, F, pattern = 8, accent = 0xFF3D8BFF, sizeFactor = 1.2f, shape = Shape.TALL, tailStyle = TailStyle.ROUND),
         Species("arcobaleno", "Guppy arcobaleno", 0xFF7FD1FF, 0xFFFF6FB5, 380, 3, Temper.SOCIABLE, F, pattern = 4, accent = 0xFFFFE066, sizeFactor = 0.8f, tailStyle = TailStyle.LONG, inShop = false),
+        Species("panda", "Corydoras panda", 0xFFF2EBDD, 0xFFEDE4D2, 60, 2, Temper.SOCIABLE, F, pattern = 11, accent = 0xFF1E2228, sizeFactor = 0.7f, shape = Shape.FLAT, bottom = true),
+        Species("ancistrus", "Ancistrus", 0xFF5E5446, 0xFF4C4338, 80, 1, Temper.SHY, F, pattern = 4, accent = 0xFFE6DCC4, sizeFactor = 0.95f, shape = Shape.FLAT, bottom = true),
+        Species("rasbora", "Rasbora arlecchino", 0xFFF0A27A, 0xFFE5845A, 35, 1, Temper.SOCIABLE, F, pattern = 12, accent = 0xFF1E2228, sizeFactor = 0.7f),
+        Species("zanzara", "Rasbora zanzara", 0xFFFF5A47, 0xFFE8432F, 55, 2, Temper.SHY, F, pattern = 2, accent = 0xFF2A1A1A, sizeFactor = 0.45f, shape = Shape.SLIM),
+        Species("caridina", "Caridina Crystal Red", 0xFFFFFFFF, 0xFFF2F2F2, 70, 2, Temper.SHY, F, pattern = 1, accent = 0xFFD8263A, sizeFactor = 0.5f, bottom = true, kind = Kind.SHRIMP),
+        Species("cherry", "Gamberetto Red Cherry", 0xFFE0322E, 0xFFC8231F, 30, 1, Temper.SOCIABLE, F, accent = 0xFF8E1512, sizeFactor = 0.5f, bottom = true, kind = Kind.SHRIMP),
+        Species("neritina", "Lumaca Neritina", 0xFF6B5A2E, 0xFFB8B0A0, 25, 1, Temper.SHY, F, pattern = 1, accent = 0xFF1E1A12, sizeFactor = 0.45f, bottom = true, kind = Kind.SNAIL),
+        Species("cpo", "Gambero nano arancione", 0xFFFF8A1F, 0xFFF07410, 90, 2, Temper.SHY, F, accent = 0xFFB34E00, sizeFactor = 0.7f, bottom = true, kind = Kind.CRAYFISH),
         // ---------- acqua salata
         Species("pagliaccio", "Pagliaccio", 0xFFFF7A3D, 0xFFF0592A, 80, 1, Temper.SOCIABLE, S, pattern = 1, tailStyle = TailStyle.ROUND),
         Species("damigella", "Damigella azzurra", 0xFF3FA9F5, 0xFF2A8BD6, 40, 1, Temper.SOCIABLE, S, sizeFactor = 0.7f),
@@ -164,6 +225,17 @@ object Catalog {
         Species("imperatore", "Angelo imperatore", 0xFF1E3D8F, 0xFFFFC93C, 350, 3, Temper.TERRITORIAL, S, pattern = 6, accent = 0xFFFFD23F, sizeFactor = 1.25f, shape = Shape.TALL, tailStyle = TailStyle.ROUND),
         Species("cavalluccio", "Cavalluccio marino", 0xFFF7B32B, 0xFFE89B1C, 240, 3, Temper.SHY, S, accent = 0xFFB36B00, sizeFactor = 0.9f, shape = Shape.HORSE),
         Species("rosa", "Corallo rosa", 0xFFE88AB8, 0xFFF4B6D2, 400, 3, Temper.SOCIABLE, S, pattern = 1, inShop = false),
+        Species("clarkii", "Pagliaccio di Clark", 0xFF3A2414, 0xFFFFB23F, 110, 2, Temper.SOCIABLE, S, pattern = 1, sizeFactor = 1.05f, tailStyle = TailStyle.ROUND),
+        Species("viola", "Chirurgo viola", 0xFF4B2E83, 0xFFFFD23F, 260, 3, Temper.SHY, S, pattern = 4, accent = 0xFF2A1850, sizeFactor = 1.1f, shape = Shape.TALL),
+        Species("fiamma", "Angelo fiamma", 0xFFFF4A2E, 0xFFFF6A3D, 190, 2, Temper.TERRITORIAL, S, pattern = 7, accent = 0xFF1B1B1B, sizeFactor = 0.8f, tailStyle = TailStyle.ROUND),
+        Species("ghiozzo_neon", "Ghiozzo neon", 0xFF1E2228, 0xFF1E2228, 85, 2, Temper.SOCIABLE, S, pattern = 13, accent = 0xFF3FB8FF, sizeFactor = 0.55f, shape = Shape.SLIM),
+        Species("ghiozzo_sabbia", "Ghiozzo testa gialla", 0xFFE9F1F3, 0xFFD6E2E6, 95, 1, Temper.SHY, S, pattern = 14, accent = 0xFF3FA9F5, sizeFactor = 0.95f, shape = Shape.SLIM, bottom = true),
+        Species("lysmata", "Gamberetto pulitore", 0xFFF4C542, 0xFFE7B02E, 120, 2, Temper.SOCIABLE, S, pattern = 2, accent = 0xFFD8263A, sizeFactor = 0.7f, bottom = true, kind = Kind.SHRIMP),
+        Species("fromia", "Stella marina rossa", 0xFFE5402E, 0xFFC9301F, 140, 2, Temper.SHY, S, pattern = 4, accent = 0xFF8A1A10, sizeFactor = 0.7f, bottom = true, kind = Kind.STAR),
+        Species("archaster", "Stella di sabbia", 0xFFCDBA92, 0xFFB8A57C, 90, 1, Temper.SHY, S, pattern = 4, accent = 0xFF7A6A4C, sizeFactor = 0.85f, bottom = true, kind = Kind.STAR),
+        Species("riccio", "Riccio smoking", 0xFF1C2A3A, 0xFF3AA6B9, 110, 2, Temper.SHY, S, accent = 0xFF6B3A2A, sizeFactor = 0.55f, bottom = true, kind = Kind.URCHIN),
+        Species("paguro", "Paguro zampe blu", 0xFFC9B79A, 0xFF2F6FE0, 45, 1, Temper.SOCIABLE, S, accent = 0xFFE5402E, sizeFactor = 0.45f, bottom = true, kind = Kind.HERMIT),
+        Species("anemone_viva", "Anemone a bolla", 0xFFD94F6E, 0xFFB5384F, 320, 3, Temper.SHY, S, accent = 0xFFFFB3C7, sizeFactor = 0.9f, bottom = true, kind = Kind.ANEMONE),
     )
 
     val decorAll = listOf(
@@ -172,12 +244,12 @@ object Catalog {
         Decor("alga", "Ludwigia rossa", 110, "Pianta a stelo rossa · pulisce l'acqua", 0.77f, 0.9f, 12f, 28f, back = true, plant = 2, water = F),
         Decor("kelp", "Kelp", 120, "Alga marina gigante · pulisce l'acqua", 0.06f, 0.9f, 14f, 44f, back = true, plant = 2, water = S),
         Decor("conchiglia", "Conchiglia", 60, "Capasanta con le venature", 0.43f, 0.975f, 10f, 8f),
-        Decor("stella", "Stella marina", 70, "Si appoggia sulla sabbia", 0.32f, 0.985f, 11f, 4f, water = S),
+        Decor("stella", "Stella decorativa", 70, "In resina, si appoggia sulla sabbia", 0.32f, 0.985f, 11f, 4f, water = S),
         Decor("anfora", "Anfora antica", 150, "Terracotta con decori greci", 0.55f, 0.95f, 12f, 16f),
         Decor("tronco", "Tronco", 120, "Legno con muschio e anelli", 0.74f, 0.965f, 26f, 9f),
         Decor("palombaro", "Elmo da palombaro", 200, "Ottone con oblò, fa le bolle", 0.25f, 0.955f, 12f, 13f),
         Decor("roccia", "Arco di roccia", 220, "I pesci timidi ci passano sotto", 0.87f, 0.955f, 22f, 16f),
-        Decor("anemone", "Anemone", 180, "Tentacoli che ondeggiano", 0.46f, 0.935f, 12f, 12f, water = S),
+        Decor("anemone", "Anemone decorativa", 180, "In silicone, i tentacoli ondeggiano", 0.46f, 0.935f, 12f, 12f, water = S),
         Decor("cervello", "Corallo cervello", 240, "Cupola con disegno a labirinto", 0.94f, 0.975f, 14f, 9f, water = S),
         Decor("ventaglio", "Gorgonia a ventaglio", 200, "Corallo a ventaglio viola", 0.3f, 0.9f, 16f, 22f, back = true, water = S),
         Decor("scrigno", "Scrigno del tesoro", 300, "Si apre e lascia uscire le bolle", 0.6f, 0.985f, 14f, 11f),
@@ -241,6 +313,8 @@ object Catalog {
         Mission("g_barriera", "Sblocca l'Oceano", 1, 500),
         Mission("g_species10", "Scopri 10 specie", 10, 200),
         Mission("g_species20", "Scopri 20 specie", 20, 600),
+        Mission("g_species35", "Scopri 35 specie", 35, 1200),
+        Mission("g_invert", "Ospita 5 invertebrati", 5, 300),
         Mission("g_morph", "Ottieni un colore raro", 1, 250),
         Mission("g_morph6", "Trova tutti i 6 colori rari", 6, 1000),
         Mission("g_rare", "Fai nascere una specie rara", 1, 400),
@@ -251,6 +325,9 @@ object Catalog {
     fun decor(id: String): Decor? = decorAll.firstOrNull { it.id == id }
     fun rareFor(w: Water): String = if (w == Water.FRESH) "arcobaleno" else "rosa"
 }
+
+/** Quota della sabbia per chi cammina sul fondo (coordinate dei pesci). */
+const val FLOOR_Y = 1.06f
 
 class Fish(val id: Long, val speciesId: String, val morph: Int = 0, val sizeGene: Float = 1f) {
     var name = ""
@@ -273,6 +350,11 @@ class Fish(val id: Long, val speciesId: String, val morph: Int = 0, val sizeGene
     var scare = 0f
     /** Lato della vasca quando c'è il separé: 0 sinistra, 1 destra. */
     var side = 0
+    /** Scatto veloce (es. Corydoras che sale a prendere aria), secondi. Non salvato. */
+    var dash = 0f
+    /** Pesce che sta pulendo (pulitori) e da quanto. Non salvato. */
+    var cleanId = 0L
+    var cleanT = 0f
 
     val species: Species get() = Catalog.byId(speciesId)
     val adult: Boolean get() = age >= Catalog.ADULT_AGE
@@ -292,6 +374,53 @@ class Tank(val def: TankDef) {
     var sand = "auto"
     var bg = "auto"
     var divider = false
+    /** Temperatura dell'acqua adesso e quella impostata sul riscaldatore (°C). */
+    var temp = def.temp
+    var tempSet = def.temp
+    /** Aeratore con pietra porosa: più ossigeno. */
+    var aerator = false
+
+    val salt: Boolean get() = def.kind == TankKind.SALT
+
+    /** pH attuale: lo sporco lo abbassa. */
+    fun phNow(): Float = def.ph - pollution * 0.8f
+
+    /** Ossigeno disciolto a saturazione (mg/L) alla temperatura attuale. */
+    fun o2Saturation(): Float {
+        val t = temp
+        val fresh = 14.62f - 0.3898f * t + 0.006969f * t * t - 0.00005897f * t * t * t
+        return if (salt) fresh * 0.81f else fresh
+    }
+
+    /** Ossigeno in percentuale di saturazione (0..1). */
+    fun oxygen(): Float {
+        val load = fish.size / def.capacity.toFloat()
+        var f = 0.8f + 0.04f * filter + (if (aerator) 0.15f else 0f) + min(0.1f, plants() * 0.012f)
+        f -= load * 0.15f + pollution * 0.3f + max(0f, temp - 26f) * 0.02f
+        return f.coerceIn(0.3f, 1f)
+    }
+
+    fun oxygenMg(): Float = o2Saturation() * oxygen()
+
+    /** Cosa non va per [sp] in questa vasca: acqua e temperatura sono obbligatorie, pH e ossigeno no. */
+    fun habitat(sp: Species): List<Issue> {
+        val out = ArrayList<Issue>()
+        val b = sp.bio
+        if (!accepts(sp)) out.add(Issue("Vive in ${sp.water.label.lowercase()}", true))
+        if (temp < b.tMin - 0.05f || temp > b.tMax + 0.05f) {
+            out.add(Issue("Vuole ${Units.range(b.tMin, b.tMax)}, qui ci sono ${Units.t(temp)}", true))
+        }
+        val ph = phNow()
+        if (ph < b.phMin - 0.05f || ph > b.phMax + 0.05f) {
+            out.add(Issue("pH ideale %.1f–%.1f, qui è %.1f".format(b.phMin, b.phMax, ph), false))
+        }
+        if (oxygen() < b.o2Min) out.add(Issue("Vuole più ossigeno (${b.o2Label.lowercase()})", false))
+        return out
+    }
+
+    fun blocker(sp: Species): String? = habitat(sp).firstOrNull { it.hard }?.text
+
+    fun count(t: Trait): Int = fish.count { it.species.has(t) }
 
     fun sameSide(a: Fish, b: Fish): Boolean = !divider || a.side == b.side
 
@@ -318,6 +447,22 @@ class Tank(val def: TankDef) {
     fun inConflict(): Boolean = fish.any { enemiesOf(it).isNotEmpty() }
 
     fun quality(): Float = (1f - (pollution * 0.9f + glass * 0.1f)).coerceIn(0f, 1f)
+
+    /** Temperatura che va bene al maggior numero di abitanti (per i vecchi salvataggi). */
+    fun bestTemp(): Float {
+        if (fish.isEmpty()) return def.temp
+        var best = def.temp
+        var bestN = -1
+        var t = 16f
+        while (t <= 31f) {
+            val n = fish.count { t >= it.species.bio.tMin && t <= it.species.bio.tMax }
+            if (n > bestN || (n == bestN && kotlin.math.abs(t - def.temp) < kotlin.math.abs(best - def.temp))) {
+                best = t; bestN = n
+            }
+            t += 0.5f
+        }
+        return best
+    }
     fun plants(): Int = decor.sumOf { Catalog.decor(it)?.plant ?: 0 }
     fun accepts(sp: Species): Boolean = def.kind == TankKind.MIXED || sp.water.name == def.kind.name
     fun acceptsDecor(d: Decor): Boolean = d.water == null || def.kind == TankKind.MIXED || d.water.name == def.kind.name
@@ -365,6 +510,7 @@ class Game {
         val f = Fish(nextId++, speciesId, morph, sizeGene)
         f.age = if (adult) Catalog.ADULT_AGE + 60f else 0f
         if (f.species.bottom) f.y = 0.8f + Random.nextFloat() * 0.12f
+        if (f.species.crawler) f.y = FLOOR_Y + Random.nextFloat() * 0.02f
         f.side = t.bestSide(f.species)
         if (t.divider) f.x = if (f.side == 0) 0.08f + Random.nextFloat() * 0.36f else 0.56f + Random.nextFloat() * 0.36f
         f.tx = f.x
@@ -389,11 +535,20 @@ class Game {
                 else -> {}
             }
             if (t.enemiesOf(f).isNotEmpty()) target -= 0.35f
+            // ambiente: temperatura, pH e ossigeno
+            val b = f.species.bio
+            val off = max(b.tMin - t.temp, t.temp - b.tMax)
+            if (off > 0f) target -= 0.15f + min(0.3f, off * 0.08f)
+            val ph = t.phNow()
+            if (ph < b.phMin - 0.05f || ph > b.phMax + 0.05f) target -= 0.1f
+            val lowO2 = t.oxygen() < b.o2Min
+            if (lowO2) target -= 0.25f
             if (f.sick) target -= 0.3f
             target = target.coerceIn(0f, 1f)
             f.happiness += (target - f.happiness) * min(1f, dt * 0.02f)
             if (!f.sick) {
-                val risk = max(0f, t.pollution - 0.5f) + max(0f, f.hunger - 0.9f)
+                val risk = max(0f, t.pollution - 0.5f) + max(0f, f.hunger - 0.9f) +
+                    (if (off > 1f) 0.15f else 0f) + (if (lowO2) 0.1f else 0f)
                 if (risk > 0f && Random.nextFloat() < risk * dt * 0.0004f * pace) f.sick = true
                 f.health = min(1f, f.health + dt * 0.0003f)
             } else {
@@ -408,20 +563,34 @@ class Game {
             income += f.happiness * 0.012f * (1 + f.species.rarity) * grown * Catalog.morph(f.morph).value
         }
 
-        t.pollution += (n * 0.0000025f * (1f + t.glass * 0.5f) * pace - t.filter * 0.000004f - t.plants() * 0.0000025f) * dt
+        val sifters = t.count(Trait.SIFTER)
+        t.pollution += (n * 0.0000025f * (1f + t.glass * 0.5f) * pace - t.filter * 0.000004f - t.plants() * 0.0000025f - sifters * 0.0000012f) * dt
         t.pollution = t.pollution.coerceIn(0f, 1f)
-        t.glass = min(1f, t.glass + dt * 0.00012f * pace)
+        // chi bruca le alghe rallenta lo sporco del vetro
+        val grazing = 1f - min(0.6f, t.count(Trait.ALGAE) * 0.12f)
+        t.glass = min(1f, t.glass + dt * 0.00012f * pace * grazing)
+        // il riscaldatore porta l'acqua alla temperatura impostata, piano piano
+        val dT = t.tempSet - t.temp
+        t.temp += dT.coerceIn(-dt * 0.01f, dt * 0.01f)
 
         // riproduzione spontanea: coppie adulte, sane e felici della stessa specie
         if (autoBreed && t.eggs.size < 2 && t.fish.size + t.eggs.size < t.def.capacity && t.quality() > 0.55f) {
-            val ready = t.fish.filter { it.adult && !it.sick && it.happiness > 0.65f && it.hunger < 0.6f }
-            val pairs = ready.groupBy { it.speciesId to (if (t.divider) it.side else 0) }.values.filter { it.size >= 2 }
+            val ready = t.fish.filter { it.adult && !it.sick && it.happiness > 0.65f && it.hunger < 0.6f && it.species.canBreed }
+            val pairs = ready.groupBy { it.speciesId to (if (t.divider) it.side else 0) }.values
+                .filter { it.size >= (if (it[0].species.has(Trait.SPLIT)) 1 else 2) }
             for (group in pairs) {
                 if (Random.nextFloat() < dt * 0.00006f) {
                     val a = group.random()
-                    val b = group.filter { it.id != a.id }.random()
+                    val split = a.species.has(Trait.SPLIT)
+                    val b = if (split) a else group.filter { it.id != a.id }.random()
                     t.eggs.add(makeEgg(t, a, b))
-                    events.add("${t.def.name}: due ${a.species.name.lowercase()} hanno deposto le uova!")
+                    events.add(
+                        when {
+                            split -> "${t.def.name}: ${a.species.name.lowercase()} si sta dividendo in due!"
+                            a.species.kind == Kind.SHRIMP || a.species.kind == Kind.CRAYFISH -> "${t.def.name}: una femmina di ${a.species.name.lowercase()} porta le uova!"
+                            else -> "${t.def.name}: due ${a.species.name.lowercase()} hanno deposto le uova!"
+                        },
+                    )
                     break
                 }
             }
@@ -443,7 +612,10 @@ class Game {
                 mHatch++
                 if (!baby.species.inShop) rareBorn = true
                 val col = if (baby.morph != 0) " ${Catalog.morph(baby.morph).name.lowercase()}" else ""
-                events.add("${t.def.name}: è nato un pesciolino, ${baby.species.name}$col!")
+                events.add(
+                    if (baby.species.has(Trait.SPLIT)) "${t.def.name}: si è formata una nuova ${baby.species.name.lowercase()}!"
+                    else "${t.def.name}: è nato ${baby.species.kind.baby}, ${baby.species.name}$col!",
+                )
             }
         }
         return income
@@ -566,8 +738,8 @@ class Game {
 
     fun buyFish(id: String): Boolean {
         val sp = Catalog.byId(id)
-        if (!tank.accepts(sp)) {
-            events.add("${sp.name} vive in ${sp.water.label.lowercase()}")
+        tank.blocker(sp)?.let {
+            events.add("${sp.name}: $it")
             return false
         }
         if (tank.full()) {
@@ -677,9 +849,72 @@ class Game {
         tank.bg = id
     }
 
+    /** Perché questi due non possono avere piccoli (null = possono). */
+    fun breedProblem(a: Fish, b: Fish): String? = when {
+        !a.species.canBreed -> "${a.species.name} non si riproduce in vasca"
+        !b.species.canBreed -> "${b.species.name} non si riproduce in vasca"
+        (!a.species.isFish || !b.species.isFish) && a.speciesId != b.speciesId -> "Gli invertebrati si riproducono solo con la loro specie"
+        else -> null
+    }
+
     fun canBreed(a: Fish?, b: Fish?): Boolean {
         if (a == null || b == null || a.id == b.id) return false
+        if (breedProblem(a, b) != null) return false
         return a.adult && b.adult && !a.sick && !b.sick && eggs.size < 3 && coins >= Catalog.BREED_COST
+    }
+
+    // ---------------------------------------------------------------- cambio vasca e temperatura
+
+    fun tankOf(f: Fish): Tank? = tanks.firstOrNull { it.fish.contains(f) }
+
+    /** Perché [f] non può andare nella vasca [i] (null = può). */
+    fun moveProblem(f: Fish, i: Int): String? {
+        val to = tanks.getOrNull(i) ?: return "Vasca inesistente"
+        if (tankOf(f) === to) return "È già in questa vasca"
+        if (!to.unlocked) return "Vasca ancora bloccata"
+        if (to.full()) return "La vasca è piena"
+        return to.blocker(f.species)
+    }
+
+    fun moveFish(f: Fish, i: Int): Boolean {
+        val problem = moveProblem(f, i)
+        if (problem != null) {
+            events.add(problem)
+            return false
+        }
+        val from = tankOf(f) ?: return false
+        val to = tanks[i]
+        from.fish.remove(f)
+        f.side = to.bestSide(f.species)
+        f.x = if (to.divider) (if (f.side == 0) 0.25f else 0.75f) else 0.15f + Random.nextFloat() * 0.7f
+        f.y = when {
+            f.species.crawler -> FLOOR_Y + Random.nextFloat() * 0.02f
+            f.species.bottom -> 0.82f + Random.nextFloat() * 0.1f
+            else -> 0.2f + Random.nextFloat() * 0.5f
+        }
+        f.tx = f.x
+        f.ty = f.y
+        f.scare = 0f
+        f.pause = 1f
+        to.fish.add(f)
+        events.add("${f.label} ora vive in ${to.def.name}")
+        return true
+    }
+
+    fun setTemp(c: Float) {
+        tank.tempSet = (Math.round(c * 2f) / 2f).coerceIn(Catalog.TEMP_MIN, Catalog.TEMP_MAX)
+    }
+
+    fun buyAerator(): Boolean {
+        if (tank.aerator) return false
+        if (coins < Catalog.AERATOR_PRICE) {
+            events.add("Monete insufficienti")
+            return false
+        }
+        coins -= Catalog.AERATOR_PRICE
+        tank.aerator = true
+        events.add("Aeratore acceso: più ossigeno nell'acqua")
+        return true
     }
 
     fun startBreeding(a: Fish, b: Fish) {
@@ -689,7 +924,7 @@ class Game {
     }
 
     private fun makeEgg(t: Tank, a: Fish, b: Fish): Egg {
-        val child = if (Random.nextFloat() < 0.08f) Catalog.rareFor(a.species.water)
+        val child = if (a.species.isFish && b.species.isFish && Random.nextFloat() < 0.08f) Catalog.rareFor(a.species.water)
         else if (Random.nextBoolean()) a.speciesId else b.speciesId
         val r = Random.nextFloat()
         val morph = when {
@@ -726,7 +961,8 @@ class Game {
         "g_decor5" -> tanks.sumOf { it.decor.size }
         "g_fiume" -> if (tanks[2].unlocked) 1 else 0
         "g_barriera" -> if (tanks[3].unlocked) 1 else 0
-        "g_species10", "g_species20" -> discovered.size
+        "g_species10", "g_species20", "g_species35" -> discovered.size
+        "g_invert" -> tanks.sumOf { t -> t.fish.count { !it.species.isFish } }
         "g_morph" -> if (morphsFound.any { !it.endsWith(":0") }) 1 else 0
         "g_morph6" -> morphsFound.map { it.substringAfter(':') }.filter { it != "0" }.toSet().size
         "g_rare" -> if (rareBorn) 1 else 0
@@ -759,7 +995,7 @@ class Game {
 
     fun toJson(): String {
         val o = JSONObject()
-        o.put("v", 3)
+        o.put("v", 4)
         o.put("coins", coins)
         o.put("current", current)
         o.put("coinFrac", coinFrac.toDouble())
@@ -789,6 +1025,9 @@ class Game {
             tj.put("sand", t.sand)
             tj.put("bg", t.bg)
             tj.put("divider", t.divider)
+            tj.put("temp", t.temp.toDouble())
+            tj.put("tempSet", t.tempSet.toDouble())
+            tj.put("aerator", t.aerator)
             tj.put("decor", JSONArray(t.decor.toList()))
             tj.put("fish", fishJson(t.fish))
             tj.put("eggs", eggsJson(t.eggs))
@@ -890,6 +1129,11 @@ class Game {
             t.sand = tj.optString("sand", "auto")
             t.bg = tj.optString("bg", "auto")
             t.divider = tj.optBoolean("divider", false)
+            t.aerator = tj.optBoolean("aerator", false)
+            if (tj.has("tempSet")) {
+                t.tempSet = tj.optDouble("tempSet", t.def.temp.toDouble()).toFloat()
+                t.temp = tj.optDouble("temp", t.tempSet.toDouble()).toFloat()
+            }
             t.decor.addAll(strings(tj.optJSONArray("decor")))
             readFish(tj.optJSONArray("fish"), t.fish)
             readEggs(tj.optJSONArray("eggs"), t.eggs)
@@ -946,6 +1190,11 @@ class Game {
                 }
             }
             for (t in g.tanks) for (f in t.fish) g.morphsFound.add("${f.speciesId}:${f.morph}")
+            // salvataggi senza riscaldatore: si parte dalla temperatura migliore per chi c'è già
+            if (o.optInt("v", 1) < 4) for (t in g.tanks) {
+                t.tempSet = t.bestTemp()
+                t.temp = t.tempSet
+            }
             g.current = o.optInt("current", 0).coerceIn(0, g.tanks.size - 1)
             if (!g.tanks[g.current].unlocked) g.current = 0
             return g

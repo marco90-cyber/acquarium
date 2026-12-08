@@ -32,6 +32,11 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var autoBreed by mutableStateOf(prefs.getBoolean("set_autoBreed", true))
         private set
+    /** Termometro in vasca: 0 digitale, 1 analogico, 2 nascosto. */
+    var thermo by mutableIntStateOf(prefs.getInt("set_thermo", 0))
+        private set
+
+    fun updateThermo(v: Int) { thermo = v; prefs.edit().putInt("set_thermo", v).apply() }
 
     fun updateAutoBreed(v: Boolean) {
         autoBreed = v
@@ -48,7 +53,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         game.pace = if (v) 0.5f else 1f
         prefs.edit().putBoolean("set_relaxed", v).apply()
     }
-    fun updateFahrenheit(v: Boolean) { fahrenheit = v; prefs.edit().putBoolean("set_fahrenheit", v).apply() }
+    fun updateFahrenheit(v: Boolean) { fahrenheit = v; Units.fahrenheit = v; prefs.edit().putBoolean("set_fahrenheit", v).apply() }
     fun updateScreenOn(v: Boolean) { keepScreenOn = v; prefs.edit().putBoolean("set_screenOn", v).apply() }
 
     fun night(): Float = when (dayMode) {
@@ -57,8 +62,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         else -> nightAmount(currentHour())
     }
 
-    fun temp(c: Float): String =
-        if (fahrenheit) "%.1f °F".format(c * 9f / 5f + 32f) else "%.1f °C".format(c)
+    fun temp(c: Float): String = Units.t(c)
 
     // ---------------------------------------------------------------- partita
     var game: Game = load()
@@ -69,6 +73,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         private set
 
     init {
+        Units.fahrenheit = fahrenheit
         game.pace = if (relaxed) 0.5f else 1f
         game.autoBreed = autoBreed
         tickNow()
