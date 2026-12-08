@@ -53,9 +53,12 @@ fun DrawScope.drawFish(
     night: Float = 0f,
     sick: Boolean = false,
     silhouette: Boolean = false,
+    morph: Int = 0,
 ) {
     val s = length / 52f
     val gray = Color(0xFF9AA8AE)
+    val mo = Catalog.morph(morph)
+    fun recolor(c: Color): Color = if (mo.id == 0) c else lerp(c, Color(mo.color), mo.amount)
     fun tint(c: Color): Color {
         if (silhouette) return Color(0xFFB9C7CC)
         var r = c
@@ -64,7 +67,7 @@ fun DrawScope.drawFish(
         return r
     }
     if (sp.shape == Shape.HORSE) {
-        drawSeahorse(sp, cx, cy, s, facing, time, ::tint, silhouette)
+        drawSeahorse(sp, cx, cy, s, facing, time, { tint(recolor(it)) }, silhouette)
         return
     }
     val sw = sin(time * 6f + length) * 4f
@@ -75,8 +78,8 @@ fun DrawScope.drawFish(
         Shape.FLAT -> 15f
         else -> 18f
     }
-    val bodyC = tint(Color(sp.body))
-    val finC = tint(Color(sp.tail))
+    val bodyC = tint(recolor(Color(sp.body)))
+    val finC = tint(recolor(Color(sp.tail)))
     val acc = tint(Color(sp.accent))
     withTransform({
         translate(cx - 26f * s * facing, cy)
@@ -180,6 +183,10 @@ fun DrawScope.drawFish(
                 drawRect(Color.Black.copy(alpha = 0.09f), Offset(0f, -hh * 1.2f), Size(56f, hh * 0.65f))
                 // riflesso
                 drawOval(Color.White.copy(alpha = 0.18f), Offset(18f, -hh * 0.62f), Size(20f, hh * 0.28f))
+                if (mo.id == 5 || mo.id == 2) {
+                    val sx = ((time * 0.6f) % 3f) * 30f - 20f
+                    drawRect(Color.White.copy(alpha = 0.3f), Offset(sx, -hh * 1.2f), Size(6f, hh * 2.4f))
+                }
             }
             // opercolo
             drawPath(
@@ -197,7 +204,7 @@ fun DrawScope.drawFish(
             // occhio
             val eyeY = if (sp.shape == Shape.FLAT) -4f else -3f
             drawCircle(tint(Color.White), 3.6f, Offset(43f, eyeY))
-            drawCircle(tint(Color(0xFF17323D)), 1.9f, Offset(44f, eyeY))
+            drawCircle(tint(Color(if (mo.id == 1) 0xFFE5484D else 0xFF17323D)), 1.9f, Offset(44f, eyeY))
             drawCircle(Color.White.copy(alpha = 0.9f), 0.7f, Offset(44.6f, eyeY - 0.8f))
             // bocca
             drawLine(Color.Black.copy(alpha = 0.25f), Offset(49.5f, 2.2f), Offset(51.5f, 1.4f), strokeWidth = 0.9f, cap = round)
@@ -791,7 +798,7 @@ fun fishY(f: Fish, h: Float): Float = h * 0.06f + f.y * h * 0.74f
 fun fishX(f: Fish, w: Float): Float = f.x * w
 fun fishLength(f: Fish, w: Float): Float {
     val grow = if (f.adult) 1f else 0.5f + 0.5f * (f.age / Catalog.ADULT_AGE)
-    return 46f * f.species.sizeFactor * grow * (w / 360f).coerceIn(0.8f, 1.7f)
+    return 46f * f.species.sizeFactor * f.sizeGene * grow * (w / 360f).coerceIn(0.8f, 1.7f)
 }
 
 private fun DrawScope.drawPlant(x: Float, base: Float, hgt: Float, color: Color, sway: Float) {
@@ -916,7 +923,7 @@ fun DrawScope.drawTank(tank: Tank, time: Float, night: Float, food: List<FloatAr
     for (f in tank.fish) {
         drawFish(
             f.species, fishX(f, w), fishY(f, h), fishLength(f, w), f.facing,
-            time + f.phase * 10f, night, f.sick,
+            time + f.phase * 10f, night, f.sick, morph = f.morph,
         )
         if (!f.sick && f.favorite) {
             drawCircle(Color(0xFFF5B83D), 5f, Offset(fishX(f, w), fishY(f, h) - fishLength(f, w) * 0.5f))

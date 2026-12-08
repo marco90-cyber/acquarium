@@ -62,6 +62,10 @@ data class Decor(
     val water: Water? = null,
 )
 
+data class Morph(val id: Int, val name: String, val color: Long, val amount: Float, val value: Float)
+
+data class Mission(val id: String, val title: String, val target: Int, val reward: Int)
+
 data class TankDef(
     val index: Int,
     val name: String,
@@ -138,12 +142,47 @@ object Catalog {
         Decor("nave", "Nave affondata", 500, "Relitto con albero e oblò", 0.66f, 0.92f, 34f, 22f, back = true),
     )
 
+    val morphs = listOf(
+        Morph(0, "Normale", 0, 0f, 1f),
+        Morph(1, "Albino", 0xFFFFF1EC, 0.65f, 1.5f),
+        Morph(2, "Dorato", 0xFFFFC93C, 0.55f, 2f),
+        Morph(3, "Blu cobalto", 0xFF2F6FE0, 0.5f, 1.6f),
+        Morph(4, "Melanico", 0xFF1E2228, 0.6f, 1.4f),
+        Morph(5, "Platino", 0xFFE8EEF2, 0.55f, 2.5f),
+        Morph(6, "Rubino", 0xFFE0303C, 0.5f, 1.8f),
+    )
+    const val MUTATION = 0.10f
+
+    fun morph(i: Int): Morph = morphs.getOrElse(i) { morphs[0] }
+
+    val daily = listOf(
+        Mission("clean", "Pulisci il vetro", 1, 30),
+        Mission("feed", "Dai da mangiare 3 volte", 3, 50),
+        Mission("water", "Fai un cambio d'acqua", 1, 40),
+        Mission("hatch", "Fai nascere un pesciolino", 1, 150),
+        Mission("sell", "Vendi un pesce", 1, 40),
+    )
+
+    val goals = listOf(
+        Mission("g_name", "Dai un nome a un pesce", 1, 50),
+        Mission("g_decor5", "Metti 5 arredi", 5, 150),
+        Mission("g_fiume", "Sblocca il Fiume", 1, 300),
+        Mission("g_barriera", "Sblocca la Barriera", 1, 500),
+        Mission("g_species10", "Scopri 10 specie", 10, 200),
+        Mission("g_species20", "Scopri 20 specie", 20, 600),
+        Mission("g_morph", "Ottieni un colore raro", 1, 250),
+        Mission("g_morph6", "Trova tutti i 6 colori rari", 6, 1000),
+        Mission("g_rare", "Fai nascere una specie rara", 1, 400),
+        Mission("g_fish30", "Arriva a 30 pesci in tutto", 30, 300),
+    )
+
     fun byId(id: String): Species = all.firstOrNull { it.id == id } ?: all[0]
     fun decor(id: String): Decor? = decorAll.firstOrNull { it.id == id }
     fun rareFor(w: Water): String = if (w == Water.FRESH) "arcobaleno" else "rosa"
 }
 
-class Fish(val id: Long, val speciesId: String) {
+class Fish(val id: Long, val speciesId: String, val morph: Int = 0, val sizeGene: Float = 1f) {
+    var name = ""
     var x = 0.1f + Random.nextFloat() * 0.8f
     var y = 0.1f + Random.nextFloat() * 0.7f
     var tx = x
@@ -162,9 +201,10 @@ class Fish(val id: Long, val speciesId: String) {
 
     val species: Species get() = Catalog.byId(speciesId)
     val adult: Boolean get() = age >= Catalog.ADULT_AGE
+    val label: String get() = name.ifBlank { species.name }
 }
 
-class Egg(val speciesId: String, var remaining: Float)
+class Egg(val speciesId: String, var remaining: Float, val morph: Int = 0, val sizeGene: Float = 1f)
 
 class Tank(val def: TankDef) {
     var unlocked = def.price == 0
@@ -188,6 +228,13 @@ class Game {
     var current = 0
     val discovered = mutableSetOf<String>()
     val claimed = mutableSetOf<String>()
+    val goalsClaimed = mutableSetOf<String>()
+    /** Colori trovati, come "specie:colore". */
+    val morphsFound = mutableSetOf<String>()
+    var named = false
+    var rareBorn = false
+    var mWater = 0
+    var mSell = 0
     var coinFrac = 0f
     var nextId = 1L
     var lastStepMs = System.currentTimeMillis()
@@ -208,14 +255,15 @@ class Game {
     fun quality(): Float = tank.quality()
     fun plants(): Int = tank.plants()
 
-    fun addFish(t: Tank, speciesId: String, adult: Boolean): Fish {
-        val f = Fish(nextId++, speciesId)
+    fun addFish(t: Tank, speciesId: String, adult: Boolean, morph: Int = 0, sizeGene: Float = 1f): Fish {
+        val f = Fish(nextId++, speciesId, morph, sizeGene)
         f.age = if (adult) Catalog.ADULT_AGE + 60f else 0f
         if (f.species.bottom) f.y = 0.8f + Random.nextFloat() * 0.12f
         f.tx = f.x
         f.ty = f.y
         t.fish.add(f)
         discovered.add(speciesId)
+        morphsFound.add("$speciesId:$morph")
         return f
     }
 
@@ -244,7 +292,7 @@ class Game {
                 f.health = max(0.15f, f.health - dt * 0.0002f)
             }
             val grown = if (f.adult) 1f else 0.3f
-            income += f.happiness * 0.004f * (1 + f.species.rarity) * grown
+            income += f.happiness * 0.012f * (1 + f.species.rarity) * grown * Catalog.morph(f.morph).value
         }
 
         t.pollution += (n * 0.0000025f * (1f + t.glass * 0.5f) * pace - t.filter * 0.000004f - t.plants() * 0.0000025f) * dt
@@ -257,10 +305,12 @@ class Game {
             e.remaining -= dt
             if (e.remaining <= 0f) {
                 iter.remove()
-                val baby = addFish(t, e.speciesId, false)
+                val baby = addFish(t, e.speciesId, false, e.morph, e.sizeGene)
                 baby.hunger = 0.2f
                 mHatch++
-                events.add("${t.def.name}: è nato un pesciolino, ${baby.species.name}!")
+                if (!baby.species.inShop) rareBorn = true
+                val col = if (baby.morph != 0) " ${Catalog.morph(baby.morph).name.lowercase()}" else ""
+                events.add("${t.def.name}: è nato un pesciolino, ${baby.species.name}$col!")
             }
         }
         return income
@@ -280,9 +330,9 @@ class Game {
 
         eventTimer -= dt
         if (eventTimer <= 0f) {
-            eventTimer = 900f + Random.nextFloat() * 900f
+            eventTimer = 600f + Random.nextFloat() * 600f
             if (tanks.any { it.fish.isNotEmpty() } && !offline) {
-                val tip = 20 + Random.nextInt(60)
+                val tip = 40 + Random.nextInt(100)
                 coins += tip
                 events.add("Un visitatore ha lasciato $tip monete")
             }
@@ -307,6 +357,8 @@ class Game {
             mFeed = 0
             mClean = 0
             mHatch = 0
+            mWater = 0
+            mSell = 0
             claimed.clear()
         }
     }
@@ -343,6 +395,7 @@ class Game {
 
     fun changeWater() {
         tank.pollution *= 0.75f
+        mWater++
     }
 
     fun buyFish(id: String): Boolean {
@@ -390,15 +443,16 @@ class Game {
     }
 
     fun sellPrice(f: Fish): Int {
-        val q = 0.4f + 0.4f * f.happiness + 0.2f * f.health
+        val q = 0.5f + 0.4f * f.happiness + 0.2f * f.health
         val grown = if (f.adult) 1f else 0.5f
-        return (f.species.price * q * grown).toInt()
+        return (f.species.price * q * grown * Catalog.morph(f.morph).value * f.sizeGene).toInt()
     }
 
     fun sell(f: Fish) {
         if (f.favorite) return
         coins += sellPrice(f)
         fish.remove(f)
+        mSell++
     }
 
     fun cure(f: Fish) {
@@ -422,15 +476,71 @@ class Game {
         coins -= Catalog.BREED_COST
         val child = if (Random.nextFloat() < 0.08f) Catalog.rareFor(a.species.water)
         else if (Random.nextBoolean()) a.speciesId else b.speciesId
-        eggs.add(Egg(child, Catalog.EGG_TIME))
+        val r = Random.nextFloat()
+        val morph = when {
+            r < Catalog.MUTATION -> 1 + Random.nextInt(Catalog.morphs.size - 1)
+            r < Catalog.MUTATION + (1f - Catalog.MUTATION) / 2f -> a.morph
+            else -> b.morph
+        }
+        val size = ((a.sizeGene + b.sizeGene) / 2f + (Random.nextFloat() - 0.5f) * 0.12f).coerceIn(0.85f, 1.2f)
+        eggs.add(Egg(child, Catalog.EGG_TIME, morph, size))
     }
 
-    fun claim(id: String, progress: Int, target: Int, reward: Int) {
-        if (progress >= target && id !in claimed) {
-            claimed.add(id)
-            coins += reward
+    /** Probabilità dei colori di un piccolo nato da [a] e [b]. */
+    fun morphOdds(a: Fish, b: Fish): List<Pair<Int, Float>> {
+        val m = LinkedHashMap<Int, Float>()
+        val half = (1f - Catalog.MUTATION) / 2f
+        m[a.morph] = (m[a.morph] ?: 0f) + half
+        m[b.morph] = (m[b.morph] ?: 0f) + half
+        val each = Catalog.MUTATION / (Catalog.morphs.size - 1)
+        for (i in 1 until Catalog.morphs.size) m[i] = (m[i] ?: 0f) + each
+        return m.entries.map { it.key to it.value }.sortedByDescending { it.second }
+    }
+
+    fun dailyProgress(id: String): Int = when (id) {
+        "clean" -> mClean
+        "feed" -> mFeed
+        "water" -> mWater
+        "hatch" -> mHatch
+        "sell" -> mSell
+        else -> 0
+    }
+
+    fun goalProgress(id: String): Int = when (id) {
+        "g_name" -> if (named) 1 else 0
+        "g_decor5" -> tanks.sumOf { it.decor.size }
+        "g_fiume" -> if (tanks[1].unlocked) 1 else 0
+        "g_barriera" -> if (tanks[2].unlocked) 1 else 0
+        "g_species10", "g_species20" -> discovered.size
+        "g_morph" -> if (morphsFound.any { !it.endsWith(":0") }) 1 else 0
+        "g_morph6" -> morphsFound.map { it.substringAfter(':') }.filter { it != "0" }.toSet().size
+        "g_rare" -> if (rareBorn) 1 else 0
+        "g_fish30" -> tanks.sumOf { it.fish.size }
+        else -> 0
+    }
+
+    fun claimDaily(m: Mission) {
+        if (dailyProgress(m.id) >= m.target && m.id !in claimed) {
+            claimed.add(m.id)
+            coins += m.reward
         }
     }
+
+    fun claimGoal(m: Mission) {
+        if (goalProgress(m.id) >= m.target && m.id !in goalsClaimed) {
+            goalsClaimed.add(m.id)
+            coins += m.reward
+        }
+    }
+
+    fun rename(f: Fish, n: String) {
+        f.name = n.trim().take(16)
+        if (f.name.isNotEmpty()) named = true
+    }
+
+    fun claimable(): Int =
+        Catalog.daily.count { dailyProgress(it.id) >= it.target && it.id !in claimed } +
+            Catalog.goals.count { goalProgress(it.id) >= it.target && it.id !in goalsClaimed }
 
     fun toJson(): String {
         val o = JSONObject()
@@ -447,6 +557,12 @@ class Game {
         o.put("eventTimer", eventTimer.toDouble())
         o.put("discovered", JSONArray(discovered.toList()))
         o.put("claimed", JSONArray(claimed.toList()))
+        o.put("goalsClaimed", JSONArray(goalsClaimed.toList()))
+        o.put("morphsFound", JSONArray(morphsFound.toList()))
+        o.put("named", named)
+        o.put("rareBorn", rareBorn)
+        o.put("mWater", mWater)
+        o.put("mSell", mSell)
         val ta = JSONArray()
         for (t in tanks) {
             val tj = JSONObject()
@@ -484,6 +600,9 @@ class Game {
                 val j = JSONObject()
                 j.put("id", f.id)
                 j.put("sp", f.speciesId)
+                j.put("morph", f.morph)
+                j.put("size", f.sizeGene.toDouble())
+                j.put("name", f.name)
                 j.put("x", f.x.toDouble())
                 j.put("y", f.y.toDouble())
                 j.put("happy", f.happiness.toDouble())
@@ -503,6 +622,8 @@ class Game {
                 val j = JSONObject()
                 j.put("sp", e.speciesId)
                 j.put("rem", e.remaining.toDouble())
+                j.put("morph", e.morph)
+                j.put("size", e.sizeGene.toDouble())
                 ea.put(j)
             }
             return ea
@@ -512,7 +633,8 @@ class Game {
             if (fa == null) return
             for (i in 0 until fa.length()) {
                 val j = fa.getJSONObject(i)
-                val f = Fish(j.getLong("id"), j.getString("sp"))
+                val f = Fish(j.getLong("id"), j.getString("sp"), j.optInt("morph", 0), j.optDouble("size", 1.0).toFloat())
+                f.name = j.optString("name", "")
                 f.x = j.optDouble("x", 0.5).toFloat()
                 f.y = j.optDouble("y", 0.4).toFloat()
                 f.tx = f.x
@@ -531,7 +653,7 @@ class Game {
             if (ea == null) return
             for (i in 0 until ea.length()) {
                 val j = ea.getJSONObject(i)
-                into.add(Egg(j.getString("sp"), j.optDouble("rem", 60.0).toFloat()))
+                into.add(Egg(j.getString("sp"), j.optDouble("rem", 60.0).toFloat(), j.optInt("morph", 0), j.optDouble("size", 1.0).toFloat()))
             }
         }
 
@@ -549,6 +671,12 @@ class Game {
             g.eventTimer = o.optDouble("eventTimer", 600.0).toFloat()
             g.discovered.addAll(strings(o.optJSONArray("discovered")))
             g.claimed.addAll(strings(o.optJSONArray("claimed")))
+            g.goalsClaimed.addAll(strings(o.optJSONArray("goalsClaimed")))
+            g.morphsFound.addAll(strings(o.optJSONArray("morphsFound")))
+            g.named = o.optBoolean("named", false)
+            g.rareBorn = o.optBoolean("rareBorn", false)
+            g.mWater = o.optInt("mWater", 0)
+            g.mSell = o.optInt("mSell", 0)
             val ta = o.optJSONArray("tanks")
             if (ta == null) {
                 // salvataggio della 0.1: una sola vasca, dati alla radice
@@ -572,6 +700,7 @@ class Game {
                     readEggs(tj.optJSONArray("eggs"), t.eggs)
                 }
             }
+            for (t in g.tanks) for (f in t.fish) g.morphsFound.add("${f.speciesId}:${f.morph}")
             g.current = o.optInt("current", 0).coerceIn(0, g.tanks.size - 1)
             if (!g.tanks[g.current].unlocked) g.current = 0
             return g

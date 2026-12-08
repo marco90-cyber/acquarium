@@ -22,6 +22,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
@@ -200,7 +201,10 @@ fun FishSheet(vm: GameViewModel, fishId: Long, onDismiss: () -> Unit) {
         return
     }
     var confirm by remember { mutableStateOf(false) }
+    var renaming by remember { mutableStateOf(false) }
+    var newName by remember { mutableStateOf(f.name) }
     val sp = f.species
+    val mo = Catalog.morph(f.morph)
 
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = C.bg) {
         Column(
@@ -211,7 +215,16 @@ fun FishSheet(vm: GameViewModel, fishId: Long, onDismiss: () -> Unit) {
                 .padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(sp.name, color = C.ink, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(f.label, color = C.ink, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
+                    Text(
+                        (if (f.name.isNotBlank()) sp.name + " · " else "") + "Colore " + mo.name.lowercase(),
+                        color = C.sub, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                    )
+                }
+                PillButton("Rinomina", { newName = f.name; renaming = true }, container = Color.White, content = C.ink)
+            }
             Box(
                 Modifier
                     .fillMaxWidth()
@@ -221,7 +234,7 @@ fun FishSheet(vm: GameViewModel, fishId: Long, onDismiss: () -> Unit) {
                 contentAlignment = Alignment.Center,
             ) {
                 Canvas(Modifier.fillMaxSize()) {
-                    drawFish(sp, size.width / 2f, size.height / 2f, 170f, 1f, 0f, sick = f.sick)
+                    drawFish(sp, size.width / 2f, size.height / 2f, if (sp.shape == Shape.HORSE) 110f else 170f, 1f, 0f, sick = f.sick, morph = f.morph)
                 }
             }
             Panel {
@@ -240,6 +253,7 @@ fun FishSheet(vm: GameViewModel, fishId: Long, onDismiss: () -> Unit) {
                 Tag(sp.temper.label)
                 Tag(sp.water.short)
                 Tag(if (f.adult) "Adulto" else "Piccolo")
+                Tag("Taglia ${(f.sizeGene * 100).toInt()}%")
             }
             if (f.sick) {
                 PillButton(
@@ -276,7 +290,7 @@ fun FishSheet(vm: GameViewModel, fishId: Long, onDismiss: () -> Unit) {
     if (confirm) {
         AlertDialog(
             onDismissRequest = { confirm = false },
-            title = { Text("Vendere ${sp.name}?") },
+            title = { Text("Vendere ${f.label}?") },
             text = { Text("Lo vendi per ${money(g.sellPrice(f))} monete. Non si può annullare.") },
             confirmButton = {
                 TextButton(onClick = {
@@ -286,6 +300,28 @@ fun FishSheet(vm: GameViewModel, fishId: Long, onDismiss: () -> Unit) {
                 }) { Text("Vendi") }
             },
             dismissButton = { TextButton(onClick = { confirm = false }) { Text("Annulla") } },
+        )
+    }
+
+    if (renaming) {
+        AlertDialog(
+            onDismissRequest = { renaming = false },
+            title = { Text("Nome del pesce") },
+            text = {
+                OutlinedTextField(
+                    value = newName,
+                    onValueChange = { newName = it.take(16) },
+                    singleLine = true,
+                    placeholder = { Text(sp.name) },
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    renaming = false
+                    vm.act { rename(f, newName) }
+                }) { Text("Salva") }
+            },
+            dismissButton = { TextButton(onClick = { renaming = false }) { Text("Annulla") } },
         )
     }
 }
@@ -406,43 +442,57 @@ private fun ShopRow(
 fun MissionsSheet(vm: GameViewModel, onDismiss: () -> Unit) {
     @Suppress("UNUSED_VARIABLE") val tickRead = vm.tick
     val g = vm.game
+    var page by remember { mutableIntStateOf(0) }
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = C.bg) {
         Column(
             Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp)
                 .padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Text("Missioni", color = C.ink, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
-            Text("Senza fretta", color = C.sub, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-            MissionRow(vm, "clean", "Pulisci il vetro", g.mClean, 1, 20)
-            MissionRow(vm, "feed", "Dai da mangiare 3 volte", g.mFeed, 3, 30)
-            MissionRow(vm, "hatch", "Fai nascere un pesciolino", g.mHatch, 1, 100)
-            Spacer(Modifier.height(4.dp))
-            Text(
-                "Le missioni si rinnovano ogni giorno, senza scadenze né pressione.",
-                color = C.sub, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ChoiceChip("Di oggi", page == 0) { page = 0 }
+                ChoiceChip("Traguardi", page == 1) { page = 1 }
+            }
+            if (page == 0) {
+                for (m in Catalog.daily) {
+                    MissionRow(m, g.dailyProgress(m.id), m.id in g.claimed) { vm.act { claimDaily(m) } }
+                }
+                Text(
+                    "Si rinnovano ogni giorno, senza scadenze né pressione.",
+                    color = C.sub, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                )
+            } else {
+                val sorted = Catalog.goals.sortedBy { if (it.id in g.goalsClaimed) 1 else 0 }
+                for (m in sorted) {
+                    MissionRow(m, g.goalProgress(m.id), m.id in g.goalsClaimed) { vm.act { claimGoal(m) } }
+                }
+                Text(
+                    "I traguardi si riscuotono una volta sola.",
+                    color = C.sub, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                )
+            }
         }
     }
 }
 
 @Composable
-private fun MissionRow(vm: GameViewModel, id: String, title: String, progress: Int, target: Int, reward: Int) {
-    val g = vm.game
+private fun MissionRow(m: Mission, progress: Int, claimed: Boolean, onClaim: () -> Unit) {
+    val target = m.target
     val done = progress >= target
-    val claimed = id in g.claimed
     Panel(pad = 14.dp) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(title, color = C.ink, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
+                Text(m.title, color = C.ink, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
                 Text("${minOf(progress, target)} su $target", color = C.sub, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             }
             when {
                 claimed -> Text("Riscossa", color = C.greenFg, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
-                done -> PillButton("Riscuoti", { vm.act { claim(id, progress, target, reward) } })
-                else -> CoinPill(reward, "+")
+                done -> PillButton("Riscuoti", onClaim)
+                else -> CoinPill(m.reward, "+")
             }
         }
         Spacer(Modifier.height(10.dp))

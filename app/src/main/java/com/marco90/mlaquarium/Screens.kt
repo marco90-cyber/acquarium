@@ -257,6 +257,15 @@ fun CollectionScreen(vm: GameViewModel) {
                             }
                             Text("  ${sp.water.short} · $owned in vasca", color = C.sub, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                         }
+                        val cols = Catalog.morphs.filter { "${sp.id}:${it.id}" in g.morphsFound }
+                        Row(horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
+                            for (m in Catalog.morphs) {
+                                val found = m in cols
+                                val c = if (m.id == 0) Color(sp.body) else lerp(Color(sp.body), Color(m.color), m.amount)
+                                Box(Modifier.size(10.dp).clip(CircleShape).background(if (found) c else Color(0xFFE3ECEE)))
+                            }
+                            Text("  ${cols.size}/${Catalog.morphs.size} colori", color = C.sub, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        }
                     } else {
                         Text("Bloccato · ${sp.water.short}", color = C.sub, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     }
@@ -331,6 +340,30 @@ fun BreedingScreen(vm: GameViewModel) {
                     Variant(b.species, "46%", false)
                 }
                 Variant(Catalog.byId(Catalog.rareFor(a.species.water)), "8%", true)
+                Spacer(Modifier.height(10.dp))
+                Text("Colore del piccolo", color = C.ink, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
+                Spacer(Modifier.height(4.dp))
+                val odds = g.morphOdds(a, b)
+                for ((mi, pr) in odds.take(4)) {
+                    val m = Catalog.morph(mi)
+                    val col = if (mi == 0) Color(a.species.body) else lerp(Color(a.species.body), Color(m.color), m.amount)
+                    Row(
+                        Modifier.fillMaxWidth().height(36.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Box(Modifier.size(22.dp).clip(CircleShape).background(col))
+                        Text(m.name + if (m.value > 1f) "  · vale ×${"%.1f".format(m.value)}" else "", Modifier.weight(1f), color = C.ink, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        Text("%.0f%%".format(pr * 100f), color = C.ink, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
+                    }
+                }
+                if (odds.size > 4) {
+                    Text("Gli altri colori rari escono per mutazione (${(Catalog.MUTATION * 100).toInt()}% in tutto).", color = C.sub, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                }
+                Text(
+                    "Taglia del piccolo: media dei genitori (${(a.sizeGene * 100).toInt()}% e ${(b.sizeGene * 100).toInt()}%) con piccole variazioni.",
+                    Modifier.padding(top = 6.dp), color = C.sub, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                )
             }
         }
 
@@ -364,9 +397,9 @@ fun BreedingScreen(vm: GameViewModel) {
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         Canvas(Modifier.size(80.dp, 48.dp)) {
-                            drawFish(f.species, size.width / 2f, size.height / 2f, 56f, 1f, 0f, sick = f.sick)
+                            drawFish(f.species, size.width / 2f, size.height / 2f, 56f, 1f, 0f, sick = f.sick, morph = f.morph)
                         }
-                        Text(f.species.name, color = C.ink, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+                        Text(f.label, color = C.ink, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
                         Text(if (f.sick) "Malato" else "Sano", color = if (f.sick) C.sellFg else C.greenFg, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     }
                 }
@@ -388,13 +421,13 @@ private fun Slot(f: Fish?) {
         ) {
             if (f != null) {
                 Canvas(Modifier.size(100.dp, 60.dp)) {
-                    drawFish(f.species, size.width / 2f, size.height / 2f, 64f, 1f, 0f)
+                    drawFish(f.species, size.width / 2f, size.height / 2f, 64f, 1f, 0f, morph = f.morph)
                 }
             } else {
                 Text("Scegli", color = C.sub, fontWeight = FontWeight.Bold, fontSize = 14.sp)
             }
         }
-        Text(f?.species?.name ?: "—", Modifier.padding(top = 4.dp), color = C.ink, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
+        Text(f?.label ?: "—", Modifier.padding(top = 4.dp), maxLines = 1, color = C.ink, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
     }
 }
 

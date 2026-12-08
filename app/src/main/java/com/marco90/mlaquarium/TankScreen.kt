@@ -110,8 +110,20 @@ fun TankScreen(
                 Text("${tank.def.kind.label} · ${tank.def.liters} L", color = C.sub, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onMissions) {
-                    Icon(Icons.Default.Check, contentDescription = "Missioni", tint = C.chipFg)
+                Box {
+                    IconButton(onClick = onMissions) {
+                        Icon(Icons.Default.Check, contentDescription = "Missioni", tint = C.chipFg)
+                    }
+                    if (g.claimable() > 0) {
+                        Box(
+                            Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(top = 8.dp, end = 8.dp)
+                                .size(10.dp)
+                                .clip(CircleShape)
+                                .background(C.red),
+                        )
+                    }
                 }
                 CoinPill(g.coins)
                 IconButton(onClick = onSettings) {
