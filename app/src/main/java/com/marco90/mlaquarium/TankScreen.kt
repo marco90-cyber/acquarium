@@ -379,6 +379,7 @@ fun TankScreen(
 /** Termometro attaccato al vetro: digitale o analogico, si cambia toccandolo. */
 @Composable
 private fun Thermometer(vm: GameViewModel, tank: Tank, box: IntSize, buzz: () -> Unit) {
+    @Suppress("UNUSED_VARIABLE") val tickRead = vm.tick
     val ok = tank.fish.all { tank.temp >= it.species.bio.tMin - 0.05f && tank.temp <= it.species.bio.tMax + 0.05f }
     var own by remember { mutableStateOf(IntSize.Zero) }
     var dragging by remember { mutableStateOf(false) }

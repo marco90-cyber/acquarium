@@ -215,6 +215,8 @@ fun WaterScreen(vm: GameViewModel) {
 
 @Composable
 private fun HeaterPanel(vm: GameViewModel) {
+    // legge il tick: così il pannello si aggiorna quando premi + e − e mentre l'acqua si scalda
+    @Suppress("UNUSED_VARIABLE") val tickRead = vm.tick
     val g = vm.game
     val t = g.tank
     Panel {
