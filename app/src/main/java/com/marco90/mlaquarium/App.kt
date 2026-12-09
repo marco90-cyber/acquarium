@@ -537,17 +537,17 @@ fun ShopSheet(vm: GameViewModel, onDismiss: () -> Unit) {
                 for (d in Catalog.decorAll.filter { t.acceptsDecor(it) }.sortedBy { it.price }) {
                     ShopRow(
                         title = d.name,
-                        subtitle = d.desc,
+                        subtitle = d.desc + t.decorCount(d.id).let { if (it > 0) " · ne hai $it" else "" },
                         price = d.price,
-                        owned = d.id in t.decor,
-                        enabled = g.coins >= d.price,
+                        owned = false,
+                        enabled = g.coins >= d.price && t.decor.size < Catalog.MAX_DECOR,
                         onBuy = { vm.act { buyDecor(d.id) } },
                     ) {
                         Canvas(Modifier.size(84.dp, 60.dp)) { drawDecorPreview(d) }
                     }
                 }
                 Text(
-                    "Ogni vasca ha i suoi arredi. Coralli e anemoni solo in acqua salata o mista.",
+                    "Ogni vasca ha i suoi arredi: puoi comprarne più copie e, nella vasca, tenere premuto su un arredo per spostarlo. Coralli e anemoni solo in acqua salata o mista.",
                     color = C.sub, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
                 )
             }

@@ -10,6 +10,7 @@ import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.gestures.detectTapGestures
+import kotlin.math.abs
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -190,6 +191,32 @@ fun TankScreen(
                 .weight(1f)
                 .clip(RoundedCornerShape(28.dp))
                 .onSizeChanged { boxSize = it }
+                .pointerInput(cleaning) {
+                    // tenendo premuto su un arredo lo si trascina in un'altra posizione
+                    if (cleaning) return@pointerInput
+                    var grabbed: Placed? = null
+                    detectDragGesturesAfterLongPress(
+                        onDragStart = { off ->
+                            val w = size.width.toFloat()
+                            val h = size.height.toFloat()
+                            val k = w / 100f
+                            grabbed = vm.game.tank.decor.filter { p ->
+                                val d = p.def ?: return@filter false
+                                val hw = d.w * k / 2f + 16f
+                                val top = p.base * h - d.h * k - 16f
+                                abs(off.x - p.x * w) < hw && off.y > top && off.y < p.base * h + 16f
+                            }.minByOrNull { p -> abs(off.x - p.x * w) }
+                            if (grabbed != null) buzz()
+                        },
+                        onDragEnd = { grabbed = null; vm.save() },
+                        onDragCancel = { grabbed = null },
+                    ) { change, amount ->
+                        val p = grabbed ?: return@detectDragGesturesAfterLongPress
+                        change.consume()
+                        p.x = (p.x + amount.x / size.width).coerceIn(0.04f, 0.96f)
+                        p.base = (p.base + amount.y / size.height).coerceIn(0.72f, 1f)
+                    }
+                }
                 .pointerInput(cleaning) {
                     if (cleaning) {
                         detectDragGestures(

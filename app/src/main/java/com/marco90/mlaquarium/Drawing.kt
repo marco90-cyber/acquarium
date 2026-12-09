@@ -1480,7 +1480,7 @@ fun DrawScope.drawTank(tank: Tank, time: Float, night: Float, food: List<FloatAr
     }
 
     val k = w / 100f
-    val decor = tank.decor.mapNotNull { Catalog.decor(it) }
+    val decor = tank.decor.mapNotNull { p -> p.def?.let { it to p } }
 
     val green1 = lerp(Color(0xFF3FA879), Color(0xFF1F5D49), night)
     val green2 = lerp(Color(0xFF2F8E64), Color(0xFF184B3B), night)
@@ -1489,7 +1489,7 @@ fun DrawScope.drawTank(tank: Tank, time: Float, night: Float, food: List<FloatAr
     drawPlant(w * 0.11f, groundY, h * 0.3f, green1, sway)
     drawPlant(w * 0.17f, groundY, h * 0.22f, green2, -sway)
 
-    for (d in decor.filter { it.back }) drawDecor(d, d.x * w, d.base * h, k, time, night)
+    for ((d, p) in decor.filter { it.first.back }) drawDecor(d, p.x * w, p.base * h, k, time, night)
 
     drawSand(kind, Catalog.sand(tank.sand), night, time)
 
@@ -1509,7 +1509,7 @@ fun DrawScope.drawTank(tank: Tank, time: Float, night: Float, food: List<FloatAr
         }, wc, style = Stroke(width = 5f, cap = StrokeCap.Round))
     }
 
-    for (d in decor.filter { !it.back }.sortedBy { it.base }) drawDecor(d, d.x * w, d.base * h, k, time, night)
+    for ((d, p) in decor.filter { !it.first.back }.sortedBy { it.second.base }) drawDecor(d, p.x * w, p.base * h, k, time, night)
 
     if (tank.divider) drawDivider(w, h, night)
 
@@ -1745,10 +1745,9 @@ fun knock(tank: Tank, ux: Float, uy: Float) {
 private fun hostOf(tank: Tank, f: Fish): Pair<Float, Float>? {
     val live = tank.fish.firstOrNull { it.species.kind == Kind.ANEMONE && tank.sameSide(it, f) }
     if (live != null) return live.x to (live.y - 0.12f)
-    if ("anemone" in tank.decor) {
-        val ax = Catalog.decor("anemone")!!.x
-        if (!tank.divider || (ax < 0.5f) == (f.side == 0)) return ax to 0.9f
-    }
+    val fake = tank.decor.filter { it.id == "anemone" && (!tank.divider || (it.x < 0.5f) == (f.side == 0)) }
+        .minByOrNull { kotlin.math.abs(it.x - f.x) }
+    if (fake != null) return fake.x to 0.9f
     return null
 }
 

@@ -81,6 +81,11 @@ data class Decor(
     val water: Water? = null,
 )
 
+/** Un arredio messo in vasca: se ne possono avere più copie e si possono spostare. */
+class Placed(val id: String, var x: Float, var base: Float) {
+    val def: Decor? get() = Catalog.decor(id)
+}
+
 data class Morph(val id: Int, val name: String, val color: Long, val amount: Float, val value: Float)
 
 data class SandStyle(
@@ -118,6 +123,7 @@ object Catalog {
     const val MAX_FILTER = 5
     const val DIVIDER_PRICE = 150
     const val AERATOR_PRICE = 120
+    const val MAX_DECOR = 40
     const val TEMP_MIN = 16f
     const val TEMP_MAX = 32f
 
@@ -367,7 +373,16 @@ class Tank(val def: TankDef) {
     var unlocked = def.price == 0
     val fish = mutableListOf<Fish>()
     val eggs = mutableListOf<Egg>()
-    val decor = mutableSetOf<String>()
+    val decor = mutableListOf<Placed>()
+
+    fun addDecor(id: String): Placed? {
+        val d = Catalog.decor(id) ?: return null
+        val n = decor.count { it.id == id }
+        val x = if (n == 0) d.x else 0.06f + Random.nextFloat() * 0.88f
+        return Placed(id, x, d.base).also { decor.add(it) }
+    }
+
+    fun decorCount(id: String): Int = decor.count { it.id == id }
     var pollution = 0.1f
     var glass = 0.1f
     var filter = 1
@@ -463,7 +478,7 @@ class Tank(val def: TankDef) {
         }
         return best
     }
-    fun plants(): Int = decor.sumOf { Catalog.decor(it)?.plant ?: 0 }
+    fun plants(): Int = decor.sumOf { it.def?.plant ?: 0 }
     fun accepts(sp: Species): Boolean = def.kind == TankKind.MIXED || sp.water.name == def.kind.name
     fun acceptsDecor(d: Decor): Boolean = d.water == null || def.kind == TankKind.MIXED || d.water.name == def.kind.name
     fun full(): Boolean = fish.size >= def.capacity
@@ -757,13 +772,17 @@ class Game {
 
     fun buyDecor(id: String): Boolean {
         val d = Catalog.decor(id) ?: return false
-        if (id in tank.decor || !tank.acceptsDecor(d)) return false
+        if (!tank.acceptsDecor(d)) return false
+        if (tank.decor.size >= Catalog.MAX_DECOR) {
+            events.add("La vasca è piena di arredi (max ${Catalog.MAX_DECOR})")
+            return false
+        }
         if (coins < d.price) {
             events.add("Monete insufficienti")
             return false
         }
         coins -= d.price
-        tank.decor.add(id)
+        tank.addDecor(id)
         return true
     }
 
@@ -1028,7 +1047,9 @@ class Game {
             tj.put("temp", t.temp.toDouble())
             tj.put("tempSet", t.tempSet.toDouble())
             tj.put("aerator", t.aerator)
-            tj.put("decor", JSONArray(t.decor.toList()))
+            tj.put("decorP", JSONArray().also { arr ->
+                for (p in t.decor) arr.put(JSONObject().put("id", p.id).put("x", p.x.toDouble()).put("b", p.base.toDouble()))
+            })
             tj.put("fish", fishJson(t.fish))
             tj.put("eggs", eggsJson(t.eggs))
             ta.put(tj)
@@ -1134,7 +1155,16 @@ class Game {
                 t.tempSet = tj.optDouble("tempSet", t.def.temp.toDouble()).toFloat()
                 t.temp = tj.optDouble("temp", t.tempSet.toDouble()).toFloat()
             }
-            t.decor.addAll(strings(tj.optJSONArray("decor")))
+            val dp = tj.optJSONArray("decorP")
+            if (dp != null) {
+                for (i in 0 until dp.length()) {
+                    val o = dp.getJSONObject(i)
+                    val d = Catalog.decor(o.getString("id")) ?: continue
+                    t.decor.add(Placed(d.id, o.optDouble("x", d.x.toDouble()).toFloat(), o.optDouble("b", d.base.toDouble()).toFloat()))
+                }
+            } else {
+                for (id in strings(tj.optJSONArray("decor"))) t.addDecor(id)
+            }
             readFish(tj.optJSONArray("fish"), t.fish)
             readEggs(tj.optJSONArray("eggs"), t.eggs)
         }
@@ -1183,7 +1213,7 @@ class Game {
                             if (tmp.sand != "auto") t.sand = tmp.sand
                             if (tmp.bg != "auto") t.bg = tmp.bg
                         }
-                        for (d in tmp.decor) if (Catalog.decor(d)?.let { t.acceptsDecor(it) } == true) t.decor.add(d)
+                        for (p in tmp.decor) if (p.def?.let { t.acceptsDecor(it) } == true) t.decor.add(p)
                     }
                     for (f in tmp.fish) (if (f.species.water == Water.FRESH) g.tanks[0] else g.tanks[1]).fish.add(f)
                     for (e in tmp.eggs) (if (Catalog.byId(e.speciesId).water == Water.FRESH) g.tanks[0] else g.tanks[1]).eggs.add(e)
