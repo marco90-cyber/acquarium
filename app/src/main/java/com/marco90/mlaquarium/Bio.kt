@@ -10,6 +10,7 @@ enum class Kind(val label: String, val baby: String) {
     URCHIN("Riccio di mare", "un riccio"),
     HERMIT("Paguro", "un paguro"),
     ANEMONE("Anemone", "una nuova anemone"),
+    OCTOPUS("Polpo", "un polpetto"),
 }
 
 /** Comportamenti particolari, usati dalla simulazione e dalle animazioni. */
@@ -34,6 +35,8 @@ enum class Trait {
     NO_BREED,
     /** Si riproduce dividendosi: basta un solo adulto. */
     SPLIT,
+    /** Predatore: non può vivere con le sue prede (gli altri animali della stessa acqua). */
+    PREDATOR,
 }
 
 /** Scheda biologica di una specie. Temperatura in °C, ossigeno 1 basso · 2 medio · 3 alto. */
@@ -53,6 +56,8 @@ class Bio(
     val repro: String,
     val anim: String,
     val traits: Set<Trait> = emptySet(),
+    /** Litri minimi della vasca. */
+    val minL: Int = 0,
 ) {
     /** Ossigeno minimo, in percentuale di saturazione. */
     val o2Min: Float get() = when (o2) { 1 -> 0.55f; 2 -> 0.68f; else -> 0.8f }
@@ -322,6 +327,39 @@ object Bios {
             "Onnivoro: alghe e piccoli invertebrati", "Angelo nano curioso, un po' territoriale",
             "Uno per vasca; litiga con l'angelo imperatore", "Roccia viva con tante grotte",
             "Ermafrodita, uova pelagiche", "Entra ed esce dalle rocce",
+        ),
+        "piranha" to Bio(
+            "Pygocentrus nattereri", "Fiumi e lagune dell'Amazzonia e del Paraguay", "25–30 cm",
+            24f, 28f, 5.5f, 7.5f, 2,
+            "Carnivoro: pesce, gamberetti, pezzetti di carne", "Vive in branco; timido di giorno, audace quando c'è cibo",
+            "Solo con altri piranha: mangia tutti gli altri animali", "Vasca grande con piante e legni; branco di almeno 5",
+            "Ovoparo: il maschio sorveglia il nido tra le piante", "Banco compatto, scatti verso il cibo, pancia rossa",
+            t(Trait.PREDATOR, Trait.SCHOOL), 300,
+        ),
+        "squalo_bambu" to Bio(
+            "Chiloscyllium punctatum", "Fondali sabbiosi e scogliere dell'Indo-Pacifico", "80–100 cm",
+            22f, 26f, 8.0f, 8.4f, 2,
+            "Carnivoro: gamberi, calamari, piccoli pesci", "Notturno e tranquillo, di giorno riposa sul fondo",
+            "Mangia pesci piccoli e crostacei", "Vasca molto grande, sabbia morbida e nascondigli",
+            "Ovipara: depone capsule dure sul fondo", "Nuota ondeggiando il corpo e si appoggia sulla sabbia",
+            t(Trait.PREDATOR), 300,
+        ),
+        "squalo_nero" to Bio(
+            "Carcharhinus melanopterus", "Lagune e barriere dell'Indo-Pacifico", "150–180 cm",
+            24f, 28f, 8.1f, 8.4f, 3,
+            "Carnivoro: pesci e calamari", "Nuota di continuo, schivo con le persone",
+            "Mangia pesci e crostacei", "Vasca enorme e acqua molto ossigenata, deve nuotare sempre",
+            "Vivipara: partorisce in mare aperto, non in vasca", "Nuoto continuo, punta nera sulle pinne",
+            t(Trait.PREDATOR, Trait.NO_BREED), 300,
+        ),
+        "polpo" to Bio(
+            "Octopus cyanea", "Barriere coralline dell'Indo-Pacifico, tra rocce e tane", "Corpo 16 cm, braccia fino a 80 cm",
+            24f, 27f, 8.1f, 8.4f, 2,
+            "Carnivoro: granchi, gamberi e pesci", "Intelligente e curioso; può uscire dalla vasca se non c'è il coperchio",
+            "Mangia pesci e crostacei; lo squalo mangia lui", "Tane di roccia e acqua molto stabile",
+            "Vive circa un anno; la femmina cura le uova e muore: non si riproduce in vasca",
+            "Cambia colore, cammina sulle braccia e se spaventato scappa all'indietro",
+            t(Trait.PREDATOR, Trait.NO_BREED), 150,
         ),
         "ghiozzo_neon" to Bio(
             "Elacatinus oceanops", "Barriere dei Caraibi e della Florida", "5 cm",

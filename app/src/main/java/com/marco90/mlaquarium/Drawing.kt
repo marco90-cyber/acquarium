@@ -71,6 +71,10 @@ fun DrawScope.drawFish(
         drawCritter(sp, cx, cy, length, facing, time, { tint(recolor(it)) }, silhouette, scared.coerceIn(0f, 1f))
         return
     }
+    if (sp.shape == Shape.SHARK) {
+        drawShark(sp, cx, cy, s, facing, time, { tint(recolor(it)) }, silhouette)
+        return
+    }
     if (sp.shape == Shape.HORSE) {
         drawSeahorse(sp, cx, cy, s, facing, time, { tint(recolor(it)) }, silhouette)
         return
@@ -308,6 +312,16 @@ private fun DrawScope.drawPattern(sp: Species, hh: Float, acc: Color, bodyC: Col
             }
             for ((px, py) in spotPts.take(6)) drawCircle(Color(0xFF3DDC97), 1.1f, Offset(px, py * hh / 18f))
         }
+        15 -> { // piranha: pancia rossa e macchie scure sul fianco
+            drawPath(Path().apply {
+                moveTo(4f, hh * 0.05f); cubicTo(18f, hh * 0.35f, 40f, hh * 0.3f, 52f, hh * 0.05f)
+                lineTo(52f, hh * 1.3f); lineTo(4f, hh * 1.3f); close()
+            }, acc.copy(alpha = 0.85f))
+            for ((px, py) in listOf(14f to -hh * 0.35f, 22f to -hh * 0.1f, 28f to -hh * 0.45f, 34f to -hh * 0.2f, 19f to -hh * 0.6f, 40f to -hh * 0.4f)) {
+                drawCircle(Color(0xFF2C343A).copy(alpha = 0.55f), 1.3f, Offset(px, py))
+            }
+            drawRect(Color(0xFF2C343A).copy(alpha = 0.5f), Offset(47f, -hh * 0.3f), Size(2f, hh * 0.35f))
+        }
         11 -> { // corydoras panda: maschera sull'occhio, macchia sul dorso e alla coda
             drawRect(acc, Offset(39f, -hh * 1.2f), Size(7f, hh * 1.6f))
             drawOval(acc, Offset(16f, -hh * 1.3f), Size(13f, hh * 0.9f))
@@ -411,8 +425,130 @@ private fun DrawScope.drawCritter(
             Kind.URCHIN -> drawUrchin(body, second, acc, time, silhouette)
             Kind.HERMIT -> drawHermit(body, second, acc, dark, time, silhouette, scared)
             Kind.ANEMONE -> drawAnemone(body, second, acc, time, silhouette, scared)
+            Kind.OCTOPUS -> drawOctopus(body, second, acc, dark, time, silhouette, scared)
             Kind.FISH -> {}
         }
+    }
+}
+
+private fun DrawScope.drawOctopus(body: Color, second: Color, spots: Color, dark: Color, time: Float, silhouette: Boolean, scared: Float) {
+    // si mimetizza: il colore cambia piano piano; spaventato diventa scuro e arriccia le braccia
+    val camo = 0.5f + 0.5f * sin(time * 0.35f)
+    var c = lerp(body, Color(0xFF8A7A6A), camo * 0.55f)
+    var arm = lerp(second, Color(0xFF6E6052), camo * 0.55f)
+    if (scared > 0f) { c = lerp(c, Color(0xFF5B2630), 0.7f); arm = lerp(arm, Color(0xFF3F1A22), 0.7f) }
+    val curl = 1f - 0.45f * scared
+    // braccia
+    for (i in 0 until 8) {
+        val bx = 16f - i * 4.2f
+        val d = (i - 3.5f)
+        val w = sin(time * 2.2f + i * 0.9f) * 3f * (1f - scared * 0.5f)
+        val ex = bx + d * 4.5f * curl + w
+        val ey = 15f
+        val path = Path().apply {
+            moveTo(bx, 2f)
+            cubicTo(bx + d * 1.5f, 10f, ex - d * 2f + w, 17f, ex, ey)
+            cubicTo(ex + d * 1.5f, ey - 1f, ex + d * 2f + 2f, ey - 5f * curl, ex + d * 2.5f + 3f * curl, ey - 3f * curl)
+        }
+        drawPath(path, arm, style = st(4.2f))
+        if (!silhouette) drawPath(path, lerp(arm, Color.White, 0.25f), style = st(1f))
+    }
+    // mantello e testa
+    val mantle = Path().apply {
+        moveTo(18f, 4f); cubicTo(22f, -10f, 12f, -14f, 0f, -16f)
+        cubicTo(-14f, -17f, -22f, -9f, -17f, 0f); cubicTo(-10f, 5f, 6f, 8f, 18f, 4f); close()
+    }
+    drawPath(mantle, c)
+    if (!silhouette) {
+        clipPath(mantle) {
+            for ((px, py) in listOf(-12f to -8f, -5f to -12f, 3f to -9f, -8f to -2f, 8f to -3f, 13f to -6f, -1f to -4f)) {
+                drawCircle(spots.copy(alpha = 0.45f), 1.6f, Offset(px, py))
+            }
+            drawOval(Color.White.copy(alpha = 0.2f), Offset(-10f, -14f), Size(14f, 4f))
+        }
+        // occhi con pupilla orizzontale
+        drawCircle(lerp(c, Color.White, 0.5f), 4f, Offset(11f, -5f))
+        drawCircle(Color(0xFFE9C46A), 3f, Offset(11.5f, -5f))
+        drawRect(dark, Offset(9.2f, -5.7f), Size(5f, 1.5f))
+        // sifone che pulsa
+        val pulse = 1f + 0.12f * sin(time * 2.4f)
+        drawOval(arm, Offset(15f, 2f), Size(4f * pulse, 3f))
+    }
+}
+
+private fun DrawScope.drawShark(sp: Species, cx: Float, cy: Float, s: Float, facing: Float, time: Float, col: (Color) -> Color, silhouette: Boolean) {
+    val k = s * 0.7f
+    val body = col(Color(sp.body))
+    val fin = col(Color(sp.tail))
+    val acc = col(Color(sp.accent))
+    val sw = sin(time * 3.2f) * 3.5f
+    val pf = sin(time * 2f) * 1.5f
+    withTransform({
+        translate(cx + 7.5f * k * facing, cy)
+        scale(facing * k, k, Offset.Zero)
+    }) {
+        // coda eterocerca: lobo superiore più lungo
+        val tail = Path().apply {
+            moveTo(-24f, sw * 0.4f)
+            quadraticBezierTo(-34f, -7f + sw, -45f, -22f + sw * 1.7f)
+            quadraticBezierTo(-39f, -9f + sw, -38f, -2f + sw)
+            quadraticBezierTo(-41f, 5f + sw, -38f, 11f + sw * 1.4f)
+            quadraticBezierTo(-31f, 6f + sw * 0.6f, -24f, sw * 0.4f)
+            close()
+        }
+        drawPath(tail, fin)
+        // pinne: seconda dorsale, pelviche, pettorale e dorsale
+        drawPath(Path().apply { moveTo(-13f, -5.5f); lineTo(-18f, -11f); lineTo(-21f, -4f); close() }, fin)
+        drawPath(Path().apply { moveTo(-9f, 7.5f); lineTo(-14f, 13f); lineTo(-17f, 6f); close() }, fin)
+        val bodyP = Path().apply {
+            moveTo(30f, 2f)
+            cubicTo(24f, -9f, 5f, -12.5f, -12f, -6.5f)
+            cubicTo(-19f, -4f, -23f, -1f + sw * 0.3f, -26f, sw * 0.4f)
+            cubicTo(-22f, 3f + sw * 0.3f, -12f, 7f, 0f, 9f)
+            cubicTo(12f, 10f, 24f, 8f, 30f, 2f)
+            close()
+        }
+        drawPath(bodyP, body)
+        val dorsal = Path().apply { moveTo(7f, -10.5f); lineTo(-3f, -25f); lineTo(-10f, -7f); close() }
+        val pect = Path().apply { moveTo(15f, 5.5f); lineTo(4f, 18f + pf); lineTo(-1f, 7f); close() }
+        drawPath(dorsal, fin)
+        drawPath(pect, fin)
+        if (silhouette) return@withTransform
+        clipPath(bodyP) {
+            if (sp.pattern == 1) {
+                // squalo bambù: fasce scure e macchie sul dorso
+                for (x in listOf(18f, 8f, -2f, -12f, -21f)) {
+                    drawRect(acc.copy(alpha = 0.55f), Offset(x, -14f), Size(4.5f, 11f))
+                }
+                for ((px, py) in listOf(21f to -2f, 12f to -4f, 2f to -3.5f, -8f to -2f, -17f to -1f)) {
+                    drawCircle(acc.copy(alpha = 0.6f), 1.2f, Offset(px, py))
+                }
+                drawOval(Color.White.copy(alpha = 0.18f), Offset(-20f, 2f), Size(48f, 9f))
+            } else {
+                // pancia bianca (controombreggiatura)
+                drawPath(Path().apply {
+                    moveTo(31f, 2.5f); cubicTo(20f, 3.5f, 0f, 2f, -26f, 0.5f)
+                    lineTo(-26f, 12f); lineTo(31f, 12f); close()
+                }, Color.White.copy(alpha = 0.85f))
+            }
+            drawRect(Color.Black.copy(alpha = 0.1f), Offset(-30f, -14f), Size(64f, 6f))
+            drawOval(Color.White.copy(alpha = 0.18f), Offset(2f, -9.5f), Size(22f, 3f))
+        }
+        if (sp.pattern == 0) {
+            // punte nere delle pinne
+            drawPath(Path().apply { moveTo(-0.5f, -20f); lineTo(-3f, -25f); lineTo(-6f, -15.5f); close() }, acc)
+            drawPath(Path().apply { moveTo(-1f, 14f + pf); lineTo(4f, 18f + pf); lineTo(1.5f, 9f); close() }, acc)
+            drawPath(Path().apply { moveTo(-45f, -22f + sw * 1.7f); lineTo(-37f, -13f + sw); lineTo(-41f, -9f + sw); close() }, acc)
+            drawPath(Path().apply { moveTo(-38f, 11f + sw * 1.4f); lineTo(-41f, 5f + sw); lineTo(-35f, 8f + sw); close() }, acc)
+        } else {
+            // barbigli
+            drawLine(col(Color(0xFF6B4C30)), Offset(27f, 4.5f), Offset(29f, 8f), strokeWidth = 1f, cap = round)
+        }
+        // branchie, bocca e occhio
+        for (i in 0 until 4) drawLine(Color.Black.copy(alpha = 0.3f), Offset(15f - i * 2f, -3.5f), Offset(14f - i * 2f, 3.5f), strokeWidth = 0.8f)
+        drawPath(Path().apply { moveTo(28f, 4.2f); quadraticBezierTo(24f, 6f, 20f, 5f) }, Color.Black.copy(alpha = 0.4f), style = st(0.9f))
+        drawCircle(Color(0xFF111A1F), 1.7f, Offset(22f, -2.5f))
+        drawCircle(Color.White.copy(alpha = 0.8f), 0.5f, Offset(22.5f, -3f))
     }
 }
 
@@ -1726,8 +1862,8 @@ fun knock(tank: Tank, ux: Float, uy: Float) {
                 continue
             }
             // gamberetti e gamberi scattano all'indietro, senza girarsi
-            Kind.SHRIMP, Kind.CRAYFISH -> {
-                f.tx = (f.x - f.facing * (if (sp.kind == Kind.SHRIMP) 0.22f else 0.12f) * (0.5f + power)).coerceIn(lo, hi)
+            Kind.SHRIMP, Kind.CRAYFISH, Kind.OCTOPUS -> {
+                f.tx = (f.x - f.facing * (if (sp.kind == Kind.CRAYFISH) 0.12f else 0.22f) * (0.5f + power)).coerceIn(lo, hi)
                 f.ty = f.y
                 f.pause = 0f
                 continue
@@ -1753,6 +1889,7 @@ private fun hostOf(tank: Tank, f: Fish): Pair<Float, Float>? {
 
 private fun crawlSpeed(k: Kind): Float = when (k) {
     Kind.SHRIMP -> 0.45f
+    Kind.OCTOPUS -> 0.4f
     Kind.CRAYFISH -> 0.3f
     Kind.HERMIT -> 0.22f
     Kind.SNAIL -> 0.07f
@@ -1886,7 +2023,7 @@ fun updateFish(tank: Tank, dt: Float, night: Float, food: MutableList<FloatArray
         f.x = (f.x + f.vx * dt).coerceIn(lo, hi)
         f.y = (f.y + f.vy * dt).coerceIn(0.03f, maxY)
         // gamberetti e gamberi spaventati scappano all'indietro senza girarsi
-        val backwards = f.scare > 0f && (sp.kind == Kind.SHRIMP || sp.kind == Kind.CRAYFISH)
+        val backwards = f.scare > 0f && (sp.kind == Kind.SHRIMP || sp.kind == Kind.CRAYFISH || sp.kind == Kind.OCTOPUS)
         if (abs(f.vx) > 0.004f && !backwards) f.facing = if (f.vx > 0f) 1f else -1f
     }
 }

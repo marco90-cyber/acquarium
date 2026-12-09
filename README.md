@@ -8,7 +8,7 @@ Gioco Android rilassante: gestionale di un acquario. Kotlin + Jetpack Compose, t
 - Missioni di oggi e traguardi permanenti, economia più veloce
 - Si parte con due vasche, Fiume (dolce) e Barriera (salata); poi Lago e Oceano
 - Specie che non vanno d'accordo e separé per dividere la vasca; riproduzione spontanea
-- 44 specie tra pesci e invertebrati (gamberetti, lumache, gamberi, stelle, ricci, paguri, anemoni), 16 arredi
+- 48 specie tra pesci e invertebrati (anche piranha, squali e polpo) (gamberetti, lumache, gamberi, stelle, ricci, paguri, anemoni), 16 arredi
 - Enciclopedia con scheda biologica completa: nome scientifico, habitat, taglia, temperatura, pH, ossigeno, alimentazione, comportamento, compatibilità, riproduzione
 - Ecosistemi realistici: ogni animale entra solo nella vasca con acqua e temperatura giuste; pH e ossigeno incidono sul benessere
 - Riscaldatore regolabile, aeratore, termometro in vasca digitale o analogico, cambio vasca per ogni animale

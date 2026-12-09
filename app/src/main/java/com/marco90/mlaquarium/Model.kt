@@ -24,7 +24,7 @@ enum class TankKind(val label: String, val short: String) {
     SALT("Acqua salata", "Salata"),
 }
 
-enum class Shape { NORMAL, TALL, SLIM, ROUND, FLAT, HORSE }
+enum class Shape { NORMAL, TALL, SLIM, ROUND, FLAT, HORSE, SHARK }
 
 enum class TailStyle { FORK, ROUND, LONG, FAN }
 
@@ -144,6 +144,8 @@ object Catalog {
         Triple("palla", "cavalluccio", "il pesce palla morde le pinne"),
         Triple("damigella", "cavalluccio", "la damigella è troppo vivace"),
         Triple("damigella", "mandarino", "la damigella gli ruba il cibo"),
+        Triple("squalo_bambu", "polpo", "lo squalo mangia i polpi"),
+        Triple("squalo_nero", "polpo", "lo squalo mangia i polpi"),
         // ---- nuove specie d'acqua dolce
         Triple("angelo", "zanzara", "lo scalare mangia i pesciolini piccoli"),
         Triple("angelo", "rasbora", "lo scalare può mangiare le rasbore"),
@@ -182,7 +184,16 @@ object Catalog {
         if (a.id == b.id) {
             return if (a.temper == Temper.TERRITORIAL) "due ${a.name.lowercase()} litigano per il territorio" else null
         }
-        return conflicts.firstOrNull { (x, y, _) -> (x == a.id && y == b.id) || (x == b.id && y == a.id) }?.third
+        conflicts.firstOrNull { (x, y, _) -> (x == a.id && y == b.id) || (x == b.id && y == a.id) }?.third?.let { return it }
+        // i predatori mangiano tutto ciò che vive nella loro acqua (tranne chi sta fisso come gli anemoni)
+        val pa = a.has(Trait.PREDATOR)
+        val pb = b.has(Trait.PREDATOR)
+        if (pa != pb && a.water == b.water) {
+            val pred = if (pa) a else b
+            val prey = if (pa) b else a
+            if (!prey.has(Trait.SESSILE)) return "${pred.name.lowercase()} è un predatore: mangia ${prey.name.lowercase()}"
+        }
+        return null
     }
 
     val tanks = listOf(
@@ -209,6 +220,7 @@ object Catalog {
         Species("ramirezi", "Ramirezi", 0xFFFFD66B, 0xFF4C8DFF, 150, 2, Temper.TERRITORIAL, F, pattern = 3, accent = 0xFF26303A, sizeFactor = 0.8f, tailStyle = TailStyle.ROUND),
         Species("pleco", "Pleco", 0xFF7A6852, 0xFF63533F, 90, 2, Temper.SHY, F, pattern = 4, accent = 0xFFE8D9B5, sizeFactor = 1.1f, shape = Shape.FLAT, bottom = true),
         Species("discus", "Discus", 0xFFE8674F, 0xFFD9553D, 300, 3, Temper.SHY, F, pattern = 8, accent = 0xFF3D8BFF, sizeFactor = 1.2f, shape = Shape.TALL, tailStyle = TailStyle.ROUND),
+        Species("piranha", "Piranha rosso", 0xFF8E9BA3, 0xFF5C6770, 260, 3, Temper.SOCIABLE, F, pattern = 15, accent = 0xFFD8352A, sizeFactor = 0.95f, shape = Shape.ROUND),
         Species("arcobaleno", "Guppy arcobaleno", 0xFF7FD1FF, 0xFFFF6FB5, 380, 3, Temper.SOCIABLE, F, pattern = 4, accent = 0xFFFFE066, sizeFactor = 0.8f, tailStyle = TailStyle.LONG, inShop = false),
         Species("panda", "Corydoras panda", 0xFFF2EBDD, 0xFFEDE4D2, 60, 2, Temper.SOCIABLE, F, pattern = 11, accent = 0xFF1E2228, sizeFactor = 0.7f, shape = Shape.FLAT, bottom = true),
         Species("ancistrus", "Ancistrus", 0xFF5E5446, 0xFF4C4338, 80, 1, Temper.SHY, F, pattern = 4, accent = 0xFFE6DCC4, sizeFactor = 0.95f, shape = Shape.FLAT, bottom = true),
@@ -241,6 +253,9 @@ object Catalog {
         Species("archaster", "Stella di sabbia", 0xFFCDBA92, 0xFFB8A57C, 90, 1, Temper.SHY, S, pattern = 4, accent = 0xFF7A6A4C, sizeFactor = 0.85f, bottom = true, kind = Kind.STAR),
         Species("riccio", "Riccio smoking", 0xFF1C2A3A, 0xFF3AA6B9, 110, 2, Temper.SHY, S, accent = 0xFF6B3A2A, sizeFactor = 0.55f, bottom = true, kind = Kind.URCHIN),
         Species("paguro", "Paguro zampe blu", 0xFFC9B79A, 0xFF2F6FE0, 45, 1, Temper.SOCIABLE, S, accent = 0xFFE5402E, sizeFactor = 0.45f, bottom = true, kind = Kind.HERMIT),
+        Species("squalo_bambu", "Squalo bambù", 0xFFB59368, 0xFF9A7A50, 600, 4, Temper.SHY, S, pattern = 1, accent = 0xFF4B3420, sizeFactor = 1.5f, shape = Shape.SHARK, bottom = true),
+        Species("squalo_nero", "Squalo pinna nera", 0xFF8D9CA6, 0xFF6E7D87, 900, 5, Temper.SOCIABLE, S, pattern = 0, accent = 0xFF1B1B1B, sizeFactor = 1.7f, shape = Shape.SHARK),
+        Species("polpo", "Polpo diurno", 0xFFC9694A, 0xFF9E4A33, 450, 4, Temper.SHY, S, accent = 0xFFF2D9C8, sizeFactor = 1.25f, bottom = true, kind = Kind.OCTOPUS),
         Species("anemone_viva", "Anemone a bolla", 0xFFD94F6E, 0xFFB5384F, 320, 3, Temper.SHY, S, accent = 0xFFFFB3C7, sizeFactor = 0.9f, bottom = true, kind = Kind.ANEMONE),
     )
 
@@ -422,6 +437,7 @@ class Tank(val def: TankDef) {
         val out = ArrayList<Issue>()
         val b = sp.bio
         if (!accepts(sp)) out.add(Issue("Vive in ${sp.water.label.lowercase()}", true))
+        if (def.liters < b.minL) out.add(Issue("Serve una vasca da almeno ${b.minL} litri", true))
         if (temp < b.tMin - 0.05f || temp > b.tMax + 0.05f) {
             out.add(Issue("Vuole ${Units.range(b.tMin, b.tMax)}, qui ci sono ${Units.t(temp)}", true))
         }

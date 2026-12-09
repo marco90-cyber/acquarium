@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.sp
 /** Grandezza giusta per mostrare una specie in un riquadro largo [w]. */
 fun previewLength(sp: Species, w: Float): Float = w * when {
     sp.shape == Shape.HORSE -> 0.42f
+    sp.shape == Shape.SHARK -> 0.7f
     sp.kind == Kind.ANEMONE || sp.kind == Kind.STAR || sp.kind == Kind.URCHIN -> 0.5f
     sp.kind == Kind.SNAIL || sp.kind == Kind.HERMIT -> 0.55f
     else -> 0.62f
@@ -126,6 +127,8 @@ fun SpeciesSheet(vm: GameViewModel, sp: Species, onDismiss: () -> Unit) {
                         if (Trait.CLOWN in b.traits) add("Cerca un'anemone (viva o decorativa) in cui vivere")
                         if (Trait.NO_BREED in b.traits) add("Non si riproduce in vasca")
                         if (Trait.SPLIT in b.traits) add("Si moltiplica dividendosi in due")
+                        if (Trait.PREDATOR in b.traits) add("Predatore: mangia gli altri animali della sua acqua")
+                        if (b.minL > 0) add("Vasca da almeno ${b.minL} litri")
                     }
                     if (extra.isNotEmpty()) BioRow("Nel gioco", extra.joinToString("\n") { "• $it" })
                 }
