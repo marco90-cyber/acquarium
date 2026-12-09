@@ -13,6 +13,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import kotlin.math.abs
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -67,13 +68,13 @@ fun TankScreen(
     onShop: () -> Unit,
     onMissions: () -> Unit,
     onSettings: () -> Unit,
+    onTanks: () -> Unit,
 ) {
     @Suppress("UNUSED_VARIABLE") val tickRead = vm.tick
     val g = vm.game
     val food = remember { ArrayList<FloatArray>() }
     var frame by remember { mutableLongStateOf(0L) }
     var boxSize by remember { mutableStateOf(IntSize.Zero) }
-    var unlockAsk by remember { mutableStateOf<Int?>(null) }
     val fx = remember { TankFx() }
     val knocks = remember { ArrayList<Float>() }
     var calmUntil by remember { mutableFloatStateOf(0f) }
@@ -158,38 +159,42 @@ fun TankScreen(
         }
 
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            for (t in g.tanks) {
-                val sel = t.def.index == g.current
+            for ((i, t) in g.tanks.withIndex()) {
+                val sel = i == g.current
                 Column(
                     Modifier
                         .width(128.dp)
                         .clip(RoundedCornerShape(14.dp))
                         .background(if (sel) C.chipBg else C.surface)
-                        .clickable {
-                            if (t.unlocked) vm.act { select(t.def.index) } else unlockAsk = t.def.index
-                        }
+                        .clickable { vm.act { select(i) } }
                         .padding(horizontal = 10.dp, vertical = 6.dp),
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (!t.unlocked) {
-                            Icon(Icons.Default.Lock, contentDescription = null, tint = C.sub, modifier = Modifier.size(14.dp))
-                            Spacer(Modifier.width(4.dp))
-                        }
-                        Text(t.def.name, color = if (sel) C.chipFg else C.ink, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
-                    }
+                    Text(t.def.name, color = if (sel) C.chipFg else C.ink, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
                     Text(
-                        if (t.unlocked) "${t.def.kind.short} · ${t.fish.size} pesci" else money(t.def.price) + " monete",
+                        "${t.def.kind.short} · ${t.fish.size} pesci",
                         color = C.sub, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1,
                     )
                 }
             }
+            Column(
+                Modifier
+                    .width(110.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(C.surface)
+                    .clickable(onClick = onTanks)
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+            ) {
+                Text("Vasche", color = C.teal, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+                Text("${g.tanks.size}/${Catalog.MAX_TANKS} · nuova +", color = C.sub, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            }
         }
 
+        val round = tank.def.kind == TankKind.JELLY
+        BoxWithConstraints(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+        val side = minOf(maxWidth, maxHeight)
         Box(
-            Modifier
-                .fillMaxWidth()
-                .weight(1f)
-                .clip(RoundedCornerShape(28.dp))
+            (if (round) Modifier.size(side) else Modifier.fillMaxSize())
+                .clip(if (round) RoundedCornerShape(percent = 42) else RoundedCornerShape(28.dp))
                 .onSizeChanged { boxSize = it }
                 .pointerInput(cleaning) {
                     // tenendo premuto su un arredo lo si trascina in un'altra posizione
@@ -335,6 +340,7 @@ fun TankScreen(
                 )
             }
         }
+        }
 
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             val q = g.quality()
@@ -379,27 +385,6 @@ fun TankScreen(
             }) { SparkleIcon() }
             ActionButton("Negozio", C.sellBg, onShop) { BagIcon() }
         }
-    }
-
-    unlockAsk?.let { i ->
-        val t = g.tanks[i]
-        AlertDialog(
-            onDismissRequest = { unlockAsk = null },
-            title = { Text("Sbloccare ${t.def.name}?") },
-            text = {
-                Text(
-                    "Nuova vasca ${t.def.kind.label.lowercase()} da ${t.def.liters} L, fino a ${t.def.capacity} pesci. " +
-                        "Costa ${money(t.def.price)} monete (ne hai ${money(g.coins)}).",
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = { unlockAsk = null; vm.act { unlockTank(i) } },
-                    enabled = g.coins >= t.def.price,
-                ) { Text("Sblocca") }
-            },
-            dismissButton = { TextButton(onClick = { unlockAsk = null }) { Text("Annulla") } },
-        )
     }
 }
 

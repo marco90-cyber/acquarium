@@ -1299,6 +1299,23 @@ fun DrawScope.drawDecor(d: Decor, cx: Float, by: Float, k: Float, time: Float, n
                     drawCircle(tc(0xFF5FAE5A), mr, Offset(mx, -0.4f))
                 }
             }
+            // sassi e corallo di base: disegnati in pixel, per questo si annulla la scala dell'arredo
+            "sasso", "sasso2" -> withTransform({ scale(1f / k, 1f / k, Offset.Zero) }) {
+                drawRock(0f, 0f, d.w * k, d.h * k, night, if (d.id == "sasso") 3 else 9)
+            }
+            "ciottolo" -> drawOval(lerp(Color(0xFF9FAFB9), Color(0xFF3A4C57), night * 0.7f), Offset(-d.w / 2f, -d.h), Size(d.w, d.h))
+            "corallo_base" -> withTransform({ scale(1f / k, 1f / k, Offset.Zero) }) {
+                drawBranchCoral(0f, 0f, k, night, time)
+            }
+            "radice" -> {
+                val wc = lerp(Color(0xFF6B4A2E), Color(0xFF2E2216), night * 0.7f)
+                drawPath(Path().apply {
+                    moveTo(-7f, 0f); cubicTo(-3f, -6f, 1f, -10f, 7f, -14f)
+                }, wc, style = Stroke(width = 2.6f, cap = StrokeCap.Round))
+                drawPath(Path().apply {
+                    moveTo(1f, -9f); cubicTo(3f, -10f, 4f, -8f, 8f, -8f)
+                }, wc, style = Stroke(width = 1.4f, cap = StrokeCap.Round))
+            }
             "nave" -> {
                 withTransform({ rotate(-8f, Offset(0f, 0f)) }) {
                     // albero e vela strappata
@@ -1431,6 +1448,7 @@ private fun waterColors(kind: TankKind, bg: BgStyle): List<Long> = if (bg.id != 
     TankKind.FRESH -> listOf(0xFF7CC2B6, 0xFF2E8780, 0xFF1C4A45, 0xFF0B2A2A)
     TankKind.SALT -> listOf(0xFF5BB6E6, 0xFF176FA8, 0xFF173F66, 0xFF07223F)
     TankKind.MIXED -> listOf(0xFF5FB3CD, 0xFF237E9E, 0xFF1B4E68, 0xFF0A2C42)
+    TankKind.JELLY -> listOf(0xFF4AA3E0, 0xFF1F5AA8, 0xFF182C66, 0xFF070E2E)
 }
 
 fun DrawScope.drawBackground(kind: TankKind, bg: BgStyle, night: Float, time: Float) {
@@ -1550,6 +1568,7 @@ fun DrawScope.drawSand(kind: TankKind, sand: SandStyle, night: Float, time: Floa
         TankKind.FRESH -> Catalog.sand("ghiaia")
         TankKind.SALT -> Catalog.sand("bianca")
         TankKind.MIXED -> Catalog.sand("dorata")
+        TankKind.JELLY -> Catalog.sand("bianca")
     }
     val dark = Color(0xFF3E3A30)
     val s1 = lerp(Color(st.c1), dark, night * 0.75f)
@@ -1734,22 +1753,6 @@ fun DrawScope.drawTank(tank: Tank, time: Float, night: Float, food: List<FloatAr
     for ((d, p) in decor.filter { it.first.back }) drawDecor(d, p.x * w, p.base * h, k, time, night)
 
     drawSand(kind, Catalog.sand(tank.sand), night, time)
-
-    // sassi e corallo di base
-    drawRock(w * 0.29f, h * 0.905f, w * 0.2f, h * 0.085f, night, 3)
-    drawRock(w * 0.385f, h * 0.915f, w * 0.1f, h * 0.05f, night, 9)
-    drawOval(lerp(Color(0xFF9FAFB9), Color(0xFF3A4C57), night * 0.7f), Offset(w * 0.17f, h * 0.905f), Size(w * 0.04f, h * 0.018f))
-    if (kind != TankKind.FRESH) {
-        drawBranchCoral(w * 0.6f, h * 0.93f, k, night, time)
-    } else {
-        val wc = lerp(Color(0xFF6B4A2E), Color(0xFF2E2216), night * 0.7f)
-        drawPath(Path().apply {
-            moveTo(w * 0.52f, h * 0.9f); cubicTo(w * 0.56f, h * 0.84f, w * 0.6f, h * 0.8f, w * 0.66f, h * 0.76f)
-        }, wc, style = Stroke(width = 9f, cap = StrokeCap.Round))
-        drawPath(Path().apply {
-            moveTo(w * 0.6f, h * 0.81f); cubicTo(w * 0.63f, h * 0.8f, w * 0.64f, h * 0.83f, w * 0.68f, h * 0.83f)
-        }, wc, style = Stroke(width = 5f, cap = StrokeCap.Round))
-    }
 
     for ((d, p) in decor.filter { !it.first.back }.sortedBy { it.second.base }) drawDecor(d, p.x * w, p.base * h, k, time, night)
 

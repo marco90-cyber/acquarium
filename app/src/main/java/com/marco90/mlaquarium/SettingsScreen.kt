@@ -128,7 +128,7 @@ fun SettingsScreen(
         Panel {
             Text("MLAquarium ${BuildInfo.VERSION}", color = C.ink, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
             Text(
-                "Parte delle MLapps · ${Catalog.all.size} specie · ${Catalog.decorAll.size} arredi · ${Catalog.tanks.size} vasche",
+                "Parte delle MLapps · ${Catalog.all.size} specie · ${Catalog.decorAll.count { it.shop }} arredi · fino a ${Catalog.MAX_TANKS} vasche",
                 color = C.sub, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
             )
         }

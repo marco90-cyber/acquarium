@@ -22,7 +22,11 @@ enum class TankKind(val label: String, val short: String) {
     MIXED("Tropicale mista", "Mista"),
     FRESH("Acqua dolce", "Dolce"),
     SALT("Acqua salata", "Salata"),
+    /** Vasca tonda dedicata alle meduse. */
+    JELLY("Medusario", "Medusario"),
 }
+
+enum class TankSize(val label: String) { SMALL("Piccola"), MEDIUM("Media"), LARGE("Grande") }
 
 enum class Shape { NORMAL, TALL, SLIM, ROUND, FLAT, HORSE, SHARK }
 
@@ -96,6 +100,8 @@ data class Decor(
     val back: Boolean = false,
     val plant: Int = 0,
     val water: Water? = null,
+    /** Falso per sassi e coralli di base: ci sono già in ogni vasca e non si comprano. */
+    val shop: Boolean = true,
 )
 
 /** Un arredio messo in vasca: se ne possono avere più copie e si possono spostare. */
@@ -141,6 +147,26 @@ object Catalog {
     const val DIVIDER_PRICE = 150
     const val AERATOR_PRICE = 120
     const val MAX_DECOR = 40
+    const val MAX_TANKS = 10
+
+    /** Litri e capienza (pesci) di una vasca nuova. */
+    fun tankSpec(kind: TankKind, size: TankSize): Pair<Int, Int> = when (kind) {
+        TankKind.JELLY -> when (size) { TankSize.SMALL -> 100 to 3; TankSize.MEDIUM -> 200 to 5; TankSize.LARGE -> 300 to 8 }
+        TankKind.SALT -> when (size) { TankSize.SMALL -> 80 to 7; TankSize.MEDIUM -> 150 to 12; TankSize.LARGE -> 300 to 20 }
+        else -> when (size) { TankSize.SMALL -> 80 to 8; TankSize.MEDIUM -> 150 to 14; TankSize.LARGE -> 300 to 22 }
+    }
+
+    fun defaultTemp(kind: TankKind): Float = when (kind) {
+        TankKind.JELLY -> 20f
+        TankKind.SALT -> 25.5f
+        else -> 25f
+    }
+
+    fun defaultName(kind: TankKind): String = when (kind) {
+        TankKind.JELLY -> "Medusario"
+        TankKind.SALT -> "Barriera"
+        else -> "Fiume"
+    }
     const val TEMP_MIN = 16f
     const val TEMP_MAX = 32f
 
@@ -305,6 +331,12 @@ object Catalog {
         Decor("scrigno", "Scrigno del tesoro", 300, "Si apre e lascia uscire le bolle", 0.6f, 0.985f, 14f, 11f),
         Decor("castello", "Castello", 350, "Torri, bandiere e mattoncini", 0.14f, 0.965f, 24f, 30f),
         Decor("nave", "Nave affondata", 500, "Relitto con albero e oblò", 0.66f, 0.92f, 34f, 22f, back = true),
+        // di base in ogni vasca, si spostano come gli altri arredi
+        Decor("sasso", "Sasso grande", 0, "", 0.29f, 0.905f, 20f, 9f, shop = false),
+        Decor("sasso2", "Sasso", 0, "", 0.385f, 0.915f, 10f, 5f, shop = false),
+        Decor("ciottolo", "Ciottolo", 0, "", 0.17f, 0.905f, 5f, 2f, shop = false),
+        Decor("corallo_base", "Corallo ramificato", 0, "", 0.6f, 0.93f, 16f, 16f, shop = false, water = S),
+        Decor("radice", "Radice", 0, "", 0.6f, 0.9f, 16f, 16f, shop = false, water = F),
     )
 
     val morphs = listOf(
@@ -359,8 +391,8 @@ object Catalog {
     val goals = listOf(
         Mission("g_name", "Dai un nome a un pesce", 1, 50),
         Mission("g_decor5", "Metti 5 arredi", 5, 150),
-        Mission("g_fiume", "Sblocca il Lago", 1, 300),
-        Mission("g_barriera", "Sblocca l'Oceano", 1, 500),
+        Mission("g_fiume", "Crea la tua terza vasca", 1, 300),
+        Mission("g_barriera", "Crea la tua quarta vasca", 1, 500),
         Mission("g_species10", "Scopri 10 specie", 10, 200),
         Mission("g_species20", "Scopri 20 specie", 20, 600),
         Mission("g_species35", "Scopri 35 specie", 35, 1200),
@@ -446,6 +478,18 @@ class Tank(val def: TankDef) {
     }
 
     fun decorCount(id: String): Int = decor.count { it.id == id }
+
+    /** Arredi comprati (sassi e corallo di base non contano nel limite). */
+    fun shopDecorCount(): Int = decor.count { it.def?.shop != false }
+
+    /** Sassi, ciottolo e corallo (o radice in acqua dolce) che ogni vasca ha di partenza. */
+    fun addBase() {
+        val ids = listOf("sasso", "sasso2", "ciottolo", if (def.kind == TankKind.FRESH) "radice" else "corallo_base")
+        for (id in ids) {
+            val d = Catalog.decor(id) ?: continue
+            if (decor.none { it.id == id }) decor.add(Placed(id, d.x, d.base))
+        }
+    }
     var pollution = 0.1f
     var glass = 0.1f
     var filter = 1
@@ -458,7 +502,7 @@ class Tank(val def: TankDef) {
     /** Aeratore con pietra porosa: più ossigeno. */
     var aerator = false
 
-    val salt: Boolean get() = def.kind == TankKind.SALT
+    val salt: Boolean get() = def.kind == TankKind.SALT || def.kind == TankKind.JELLY
 
     /** pH attuale: lo sporco lo abbassa. */
     fun phNow(): Float = def.ph - pollution * 0.8f
@@ -484,7 +528,9 @@ class Tank(val def: TankDef) {
     fun habitat(sp: Species): List<Issue> {
         val out = ArrayList<Issue>()
         val b = sp.bio
-        if (!accepts(sp)) out.add(Issue("Vive in ${sp.water.label.lowercase()}", true))
+        if (!accepts(sp)) {
+            out.add(Issue(if (def.kind == TankKind.JELLY) "Il medusario ospita solo meduse" else "Vive in ${sp.water.label.lowercase()}", true))
+        }
         if (def.liters < b.minL) out.add(Issue("Serve una vasca da almeno ${b.minL} litri", true))
         if (temp < b.tMin - 0.05f || temp > b.tMax + 0.05f) {
             out.add(Issue("Vuole ${Units.range(b.tMin, b.tMax)}, qui ci sono ${Units.t(temp)}", true))
@@ -543,14 +589,20 @@ class Tank(val def: TankDef) {
         return best
     }
     fun plants(): Int = decor.sumOf { it.def?.plant ?: 0 }
-    fun accepts(sp: Species): Boolean = def.kind == TankKind.MIXED || sp.water.name == def.kind.name
-    fun acceptsDecor(d: Decor): Boolean = d.water == null || def.kind == TankKind.MIXED || d.water.name == def.kind.name
+    fun accepts(sp: Species): Boolean = when (def.kind) {
+        TankKind.MIXED -> true
+        TankKind.JELLY -> sp.kind == Kind.JELLY
+        else -> sp.water.name == def.kind.name
+    }
+    fun acceptsDecor(d: Decor): Boolean =
+        d.water == null || def.kind == TankKind.MIXED || d.water.name == (if (def.kind == TankKind.JELLY) "SALT" else def.kind.name)
     fun full(): Boolean = fish.size >= def.capacity
 }
 
 class Game {
     var coins = 300
-    val tanks = Catalog.tanks.map { Tank(it) }
+    /** Le vasche del giocatore (da 1 a [Catalog.MAX_TANKS]); vuota finché non sceglie la prima. */
+    val tanks = mutableListOf<Tank>()
     var current = 0
     val discovered = mutableSetOf<String>()
     val claimed = mutableSetOf<String>()
@@ -725,6 +777,7 @@ class Game {
 
     /** Avanza di dt secondi a blocchi, per recuperare il tempo passato a app chiusa. */
     fun advance(seconds: Float) {
+        if (tanks.isEmpty()) return
         var left = min(seconds, 8f * 3600f)
         val offline = left > 5f
         while (left > 0f) {
@@ -735,6 +788,7 @@ class Game {
     }
 
     fun checkDay() {
+        if (tanks.isEmpty()) return
         val today = LocalDate.now().toString()
         if (today != day) {
             day = today
@@ -748,21 +802,41 @@ class Game {
     }
 
     fun select(i: Int) {
-        if (i in tanks.indices && tanks[i].unlocked) current = i
+        if (i in tanks.indices) current = i
     }
 
-    fun unlockTank(i: Int): Boolean {
-        val t = tanks.getOrNull(i) ?: return false
-        if (t.unlocked) return false
-        if (coins < t.def.price) {
-            events.add("Monete insufficienti")
+    /** Crea una vasca nuova (gratis, massimo [Catalog.MAX_TANKS]) e ci passa subito. */
+    fun createTank(name: String, kind: TankKind, size: TankSize, sand: String, bg: String, temp: Float, starter: Boolean = false): Boolean {
+        if (tanks.size >= Catalog.MAX_TANKS) {
+            events.add("Hai già ${Catalog.MAX_TANKS} vasche")
             return false
         }
-        coins -= t.def.price
-        t.unlocked = true
-        current = i
-        events.add("Nuova vasca: ${t.def.name} (${t.def.kind.label})")
+        val (liters, cap) = Catalog.tankSpec(kind, size)
+        val nm = name.trim().ifEmpty { "Vasca ${tanks.size + 1}" }.take(20)
+        val t0 = (Math.round(temp * 2f) / 2f).coerceIn(Catalog.TEMP_MIN, Catalog.TEMP_MAX)
+        val def = TankDef(tanks.size, nm, kind, liters, cap, 0, t0, if (kind == TankKind.FRESH) 7.0f else 8.2f)
+        val t = Tank(def)
+        t.sand = sand
+        t.bg = bg
+        t.addBase()
+        tanks.add(t)
+        current = tanks.size - 1
+        events.add("Nuova vasca: $nm")
+        if (starter) {
+            val ids = when (kind) {
+                TankKind.JELLY -> listOf("medusa_luna")
+                TankKind.SALT -> listOf("pagliaccio", "pagliaccio")
+                else -> listOf("neon", "neon", "guppy")
+            }
+            for (id in ids) if (t.blocker(Catalog.byId(id)) == null) addFish(t, id, true)
+        }
         return true
+    }
+
+    /** Prima vasca della partita, scelta all'avvio. */
+    fun startWith(kind: TankKind, name: String) {
+        createTank(name.ifBlank { Catalog.defaultName(kind) }, kind, TankSize.MEDIUM, "auto", "auto", Catalog.defaultTemp(kind), starter = true)
+        events.clear()
     }
 
     fun feed() {
@@ -837,7 +911,7 @@ class Game {
     fun buyDecor(id: String): Boolean {
         val d = Catalog.decor(id) ?: return false
         if (!tank.acceptsDecor(d)) return false
-        if (tank.decor.size >= Catalog.MAX_DECOR) {
+        if (tank.shopDecorCount() >= Catalog.MAX_DECOR) {
             events.add("La vasca è piena di arredi (max ${Catalog.MAX_DECOR})")
             return false
         }
@@ -1039,9 +1113,9 @@ class Game {
 
     fun goalProgress(id: String): Int = when (id) {
         "g_name" -> if (named) 1 else 0
-        "g_decor5" -> tanks.sumOf { it.decor.size }
-        "g_fiume" -> if (tanks[2].unlocked) 1 else 0
-        "g_barriera" -> if (tanks[3].unlocked) 1 else 0
+        "g_decor5" -> tanks.sumOf { it.shopDecorCount() }
+        "g_fiume" -> if (tanks.size >= 3) 1 else 0
+        "g_barriera" -> if (tanks.size >= 4) 1 else 0
         "g_species10", "g_species20", "g_species35" -> discovered.size
         "g_invert" -> tanks.sumOf { t -> t.fish.count { !it.species.isFish } }
         "g_morph" -> if (morphsFound.any { !it.endsWith(":0") }) 1 else 0
@@ -1076,7 +1150,7 @@ class Game {
 
     fun toJson(): String {
         val o = JSONObject()
-        o.put("v", 4)
+        o.put("v", 5)
         o.put("coins", coins)
         o.put("current", current)
         o.put("coinFrac", coinFrac.toDouble())
@@ -1100,6 +1174,12 @@ class Game {
         for (t in tanks) {
             val tj = JSONObject()
             tj.put("unlocked", t.unlocked)
+            tj.put("name", t.def.name)
+            tj.put("kind", t.def.kind.name)
+            tj.put("liters", t.def.liters)
+            tj.put("cap", t.def.capacity)
+            tj.put("defTemp", t.def.temp.toDouble())
+            tj.put("defPh", t.def.ph.toDouble())
             tj.put("pollution", t.pollution.toDouble())
             tj.put("glass", t.glass.toDouble())
             tj.put("filter", t.filter)
@@ -1121,17 +1201,8 @@ class Game {
     }
 
     companion object {
-        fun newGame(): Game {
-            val g = Game()
-            val t = g.tanks[0]
-            g.addFish(t, "neon", true)
-            g.addFish(t, "neon", true)
-            g.addFish(t, "guppy", true)
-            val s = g.tanks[1]
-            g.addFish(s, "pagliaccio", true)
-            g.addFish(s, "pagliaccio", true)
-            return g
-        }
+        /** Partita vuota: la prima vasca la sceglie il giocatore all'avvio. */
+        fun newGame(): Game = Game()
 
         private fun strings(a: JSONArray?): List<String> {
             if (a == null) return emptyList()
@@ -1253,9 +1324,26 @@ class Game {
             g.mWater = o.optInt("mWater", 0)
             g.mSell = o.optInt("mSell", 0)
             val ta = o.optJSONArray("tanks")
-            if (o.optInt("v", 1) >= 3 && ta != null) {
+            val ver = o.optInt("v", 1)
+            if (ver >= 5 && ta != null) {
+                for (i in 0 until ta.length()) {
+                    val tj = ta.getJSONObject(i)
+                    val kind = try { TankKind.valueOf(tj.optString("kind", "FRESH")) } catch (e: Exception) { TankKind.FRESH }
+                    val def = TankDef(
+                        i, tj.optString("name", "Vasca ${i + 1}"), kind, tj.optInt("liters", 150), tj.optInt("cap", 14), 0,
+                        tj.optDouble("defTemp", Catalog.defaultTemp(kind).toDouble()).toFloat(),
+                        tj.optDouble("defPh", if (kind == TankKind.FRESH) 7.0 else 8.2).toFloat(),
+                    )
+                    val t = Tank(def)
+                    readTank(tj, t, false)
+                    t.unlocked = true
+                    g.tanks.add(t)
+                }
+            } else if (ver >= 3 && ta != null) {
+                for (d in Catalog.tanks) g.tanks.add(Tank(d))
                 for (i in 0 until minOf(ta.length(), g.tanks.size)) readTank(ta.getJSONObject(i), g.tanks[i], false)
             } else {
+                for (d in Catalog.tanks) g.tanks.add(Tank(d))
                 // salvataggi fino alla 0.4: vasca mista + Fiume + Barriera.
                 // I pesci vanno nella vasca della loro acqua; le vasche pagate vengono rimborsate.
                 g.tanks[0].fish.clear(); g.tanks[1].fish.clear()
@@ -1281,14 +1369,24 @@ class Game {
                     for (e in tmp.eggs) (if (Catalog.byId(e.speciesId).water == Water.FRESH) g.tanks[0] else g.tanks[1]).eggs.add(e)
                 }
             }
+            // salvataggi fino alla 0.8: le vasche bloccate spariscono (non le aveva pagate) e sassi e corallo diventano spostabili
+            if (ver < 5) {
+                val savedCurrent = o.optInt("current", 0)
+                val keep = g.tanks.indices.filter { g.tanks[it].unlocked }
+                val kept = keep.map { g.tanks[it] }
+                g.tanks.clear()
+                g.tanks.addAll(kept)
+                for (t in g.tanks) t.addBase()
+                g.current = keep.indexOf(savedCurrent).coerceAtLeast(0)
+            }
             for (t in g.tanks) for (f in t.fish) g.morphsFound.add("${f.speciesId}:${f.morph}")
             // salvataggi senza riscaldatore: si parte dalla temperatura migliore per chi c'è già
             if (o.optInt("v", 1) < 4) for (t in g.tanks) {
                 t.tempSet = t.bestTemp()
                 t.temp = t.tempSet
             }
-            g.current = o.optInt("current", 0).coerceIn(0, g.tanks.size - 1)
-            if (!g.tanks[g.current].unlocked) g.current = 0
+            if (ver >= 5) g.current = o.optInt("current", 0)
+            g.current = g.current.coerceIn(0, maxOf(0, g.tanks.size - 1))
             return g
         }
     }

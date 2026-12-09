@@ -66,6 +66,8 @@ fun App(vm: GameViewModel) {
     var shop by remember { mutableStateOf(false) }
     var missions by remember { mutableStateOf(false) }
     var settings by rememberSaveable { mutableStateOf(false) }
+    var tanksScreen by remember { mutableStateOf(false) }
+    @Suppress("UNUSED_VARIABLE") val tickRead = vm.tick
     val view = LocalView.current
     SideEffect { view.keepScreenOn = vm.keepScreenOn }
     val host = remember { SnackbarHostState() }
@@ -83,6 +85,16 @@ fun App(vm: GameViewModel) {
             host.showSnackbar(toast)
             vm.clearToast()
         }
+    }
+
+    if (vm.game.tanks.isEmpty()) {
+        StartScreen(vm)
+        return
+    }
+
+    if (tanksScreen) {
+        TanksScreen(vm, onBack = { tanksScreen = false })
+        return
     }
 
     if (settings) {
@@ -129,6 +141,7 @@ fun App(vm: GameViewModel) {
                     onShop = { shop = true },
                     onMissions = { missions = true },
                     onSettings = { settings = true },
+                    onTanks = { tanksScreen = true },
                 )
                 1 -> WaterScreen(vm)
                 2 -> CollectionScreen(vm)
@@ -355,9 +368,9 @@ fun FishSheet(vm: GameViewModel, fishId: Long, onDismiss: () -> Unit) {
             title = { Text("Sposta ${f.label}") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for (tk in g.tanks) {
+                    for ((tIndex, tk) in g.tanks.withIndex()) {
                         val here = g.tankOf(f) === tk
-                        val problem = if (here) null else g.moveProblem(f, tk.def.index)
+                        val problem = if (here) null else g.moveProblem(f, tIndex)
                         val warn = if (here || problem != null) emptyList() else tk.habitat(sp).filter { !it.hard }.map { it.text } +
                             tk.conflictsWith(sp, tk.bestSide(sp)).map { (o, why) -> "${o.name}: $why" }
                         Column(
@@ -367,7 +380,7 @@ fun FishSheet(vm: GameViewModel, fishId: Long, onDismiss: () -> Unit) {
                                 .background(if (here) C.chipBg else C.surface)
                                 .clickable(enabled = !here && problem == null) {
                                     moving = false
-                                    vm.act { moveFish(f, tk.def.index) }
+                                    vm.act { moveFish(f, tIndex) }
                                 }
                                 .padding(horizontal = 12.dp, vertical = 8.dp),
                         ) {
@@ -534,13 +547,13 @@ fun ShopSheet(vm: GameViewModel, onDismiss: () -> Unit) {
                         while (yy < size.height - 10f) { drawCircle(Color.White, 2f, Offset(x, yy)); yy += 12f }
                     }
                 }
-                for (d in Catalog.decorAll.filter { t.acceptsDecor(it) }.sortedBy { it.price }) {
+                for (d in Catalog.decorAll.filter { it.shop && t.acceptsDecor(it) }.sortedBy { it.price }) {
                     ShopRow(
                         title = d.name,
                         subtitle = d.desc + t.decorCount(d.id).let { if (it > 0) " · ne hai $it" else "" },
                         price = d.price,
                         owned = false,
-                        enabled = g.coins >= d.price && t.decor.size < Catalog.MAX_DECOR,
+                        enabled = g.coins >= d.price && t.shopDecorCount() < Catalog.MAX_DECOR,
                         onBuy = { vm.act { buyDecor(d.id) } },
                     ) {
                         Canvas(Modifier.size(84.dp, 60.dp)) { drawDecorPreview(d) }

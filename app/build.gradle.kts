@@ -12,8 +12,8 @@ android {
         applicationId = "com.marco90.mlaquarium"
         minSdk = 26
         targetSdk = 35
-        versionCode = 17
-        versionName = "0.8.2"
+        versionCode = 18
+        versionName = "0.9.0"
     }
 
     signingConfigs {
