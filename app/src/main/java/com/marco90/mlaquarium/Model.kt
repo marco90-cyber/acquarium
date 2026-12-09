@@ -49,8 +49,10 @@ data class Species(
     val bio: Bio get() = Bios.of(id)
     fun has(t: Trait): Boolean = t in bio.traits
     val isFish: Boolean get() = kind == Kind.FISH
+    /** Polpi e meduse: non sono pesci ma nuotano a getti in tutta la vasca. */
+    val swimmer: Boolean get() = kind == Kind.OCTOPUS || kind == Kind.JELLY
     /** Animali che camminano sulla sabbia (non nuotano). */
-    val crawler: Boolean get() = kind != Kind.FISH
+    val crawler: Boolean get() = kind != Kind.FISH && !swimmer
 }
 
 /** Unità di misura scelte nelle impostazioni (usate anche dai messaggi del gioco). */
@@ -145,6 +147,15 @@ object Catalog {
         Triple("damigella", "mandarino", "la damigella gli ruba il cibo"),
         Triple("squalo_bambu", "polpo", "lo squalo mangia i polpi"),
         Triple("squalo_nero", "polpo", "lo squalo mangia i polpi"),
+        Triple("squalo_bambu", "polpo_comune", "lo squalo mangia i polpi"),
+        Triple("squalo_nero", "polpo_comune", "lo squalo mangia i polpi"),
+        Triple("polpo", "polpo_comune", "i polpi sono solitari e si attaccano tra loro"),
+        Triple("medusa_luna", "farfalla", "il pesce farfalla morde le meduse"),
+        Triple("medusa_luna", "palla", "il pesce palla morde le meduse"),
+        Triple("medusa_pelagia", "farfalla", "il pesce farfalla morde le meduse"),
+        Triple("medusa_pelagia", "palla", "il pesce palla morde le meduse"),
+        Triple("medusa_pelagia", "cavalluccio", "la Pelagia punge i cavallucci"),
+        Triple("medusa_pelagia", "medusa_luna", "la Pelagia punge e disturba le altre meduse"),
         // ---- nuove specie d'acqua dolce
         Triple("angelo", "zanzara", "lo scalare mangia i pesciolini piccoli"),
         Triple("angelo", "rasbora", "lo scalare può mangiare le rasbore"),
@@ -254,7 +265,10 @@ object Catalog {
         Species("paguro", "Paguro zampe blu", 0xFFC9B79A, 0xFF2F6FE0, 45, 1, Temper.SOCIABLE, S, accent = 0xFFE5402E, sizeFactor = 0.45f, bottom = true, kind = Kind.HERMIT),
         Species("squalo_bambu", "Squalo bambù", 0xFFB59368, 0xFF9A7A50, 600, 4, Temper.SHY, S, pattern = 1, accent = 0xFF4B3420, sizeFactor = 1.5f, shape = Shape.SHARK, bottom = true),
         Species("squalo_nero", "Squalo pinna nera", 0xFF8D9CA6, 0xFF6E7D87, 900, 5, Temper.SOCIABLE, S, pattern = 0, accent = 0xFF1B1B1B, sizeFactor = 1.7f, shape = Shape.SHARK),
-        Species("polpo", "Polpo diurno", 0xFFC9694A, 0xFF9E4A33, 450, 4, Temper.SHY, S, accent = 0xFFF2D9C8, sizeFactor = 1.25f, bottom = true, kind = Kind.OCTOPUS),
+        Species("polpo", "Polpo diurno", 0xFFC9694A, 0xFF9E4A33, 450, 4, Temper.SHY, S, accent = 0xFFF2D9C8, sizeFactor = 1.25f, kind = Kind.OCTOPUS),
+        Species("polpo_comune", "Polpo comune", 0xFF9A8068, 0xFF7C6450, 380, 3, Temper.SHY, S, accent = 0xFFE3D2BC, sizeFactor = 1.35f, kind = Kind.OCTOPUS),
+        Species("medusa_luna", "Medusa luna", 0xFFD7E6F2, 0xFFB9CBE0, 160, 2, Temper.SHY, S, accent = 0xFFC9A6E0, sizeFactor = 1.0f, kind = Kind.JELLY),
+        Species("medusa_pelagia", "Medusa Pelagia", 0xFFD98AC4, 0xFFB45FA6, 210, 3, Temper.SHY, S, accent = 0xFF7B3E8F, sizeFactor = 0.9f, kind = Kind.JELLY),
         Species("anemone_viva", "Anemone a bolla", 0xFFD94F6E, 0xFFB5384F, 320, 3, Temper.SHY, S, accent = 0xFFFFB3C7, sizeFactor = 0.9f, bottom = true, kind = Kind.ANEMONE),
     )
 

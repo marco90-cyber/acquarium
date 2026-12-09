@@ -164,7 +164,7 @@ fun TankScreen(
                     Modifier
                         .width(128.dp)
                         .clip(RoundedCornerShape(14.dp))
-                        .background(if (sel) C.chipBg else Color.White)
+                        .background(if (sel) C.chipBg else C.surface)
                         .clickable {
                             if (t.unlocked) vm.act { select(t.def.index) } else unlockAsk = t.def.index
                         }
@@ -279,7 +279,7 @@ fun TankScreen(
                         .align(Alignment.TopCenter)
                         .padding(top = 10.dp)
                         .clip(RoundedCornerShape(20.dp))
-                        .background(Color.White.copy(alpha = 0.92f))
+                        .background(C.surface.copy(alpha = 0.92f))
                         .padding(start = 14.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -297,7 +297,7 @@ fun TankScreen(
                         .align(Alignment.TopCenter)
                         .padding(top = if (g.sickCount() > 0) 52.dp else 10.dp)
                         .clip(RoundedCornerShape(20.dp))
-                        .background(Color(0xFFFFF1E6).copy(alpha = 0.94f))
+                        .background(C.warnBg.copy(alpha = 0.94f))
                         .padding(horizontal = 14.dp, vertical = 8.dp),
                     color = C.sellFg, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold,
                 )
@@ -309,7 +309,7 @@ fun TankScreen(
                         .align(Alignment.TopCenter)
                         .padding(top = 10.dp)
                         .clip(RoundedCornerShape(20.dp))
-                        .background(Color.White.copy(alpha = 0.92f))
+                        .background(C.surface.copy(alpha = 0.92f))
                         .clickable(enabled = g.coins >= g.cureAllCost()) { buzz(); vm.act { cureAll() } }
                         .padding(horizontal = 14.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -364,7 +364,7 @@ fun TankScreen(
             }) { FoodIcon() }
             ActionButton(
                 when { cleaning -> "Strofina!"; tank.glass >= 0.35f -> "Pulisci!"; else -> "Pulisci" },
-                if (tank.glass >= 0.35f && !cleaning) Color(0xFFFFE08A) else C.chipBg, {
+                if (tank.glass >= 0.35f && !cleaning) C.warnChip else C.chipBg, {
                 buzz()
                 if (cleaning) {
                     cleaning = false
@@ -531,7 +531,7 @@ private fun RowScope.InfoChip(label: String, value: String, color: Color) {
         Modifier
             .weight(1f)
             .clip(RoundedCornerShape(16.dp))
-            .background(Color.White)
+            .background(C.surface)
             .padding(horizontal = 12.dp, vertical = 8.dp),
     ) {
         Text(label, color = C.sub, fontSize = 12.sp, fontWeight = FontWeight.Bold)
@@ -546,7 +546,7 @@ private fun RowScope.ActionButton(label: String, tint: Color, onClick: () -> Uni
             .weight(1f)
             .heightIn(min = 76.dp)
             .clip(RoundedCornerShape(20.dp))
-            .background(Color.White)
+            .background(C.surface)
             .clickable(onClick = onClick)
             .padding(8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -561,7 +561,7 @@ private fun RowScope.ActionButton(label: String, tint: Color, onClick: () -> Uni
 private fun FoodIcon() {
     Canvas(Modifier.size(22.dp)) {
         val u = size.width / 24f
-        val c = Color(0xFF8A5A00)
+        val c = if (C.dark) C.amber else Color(0xFF8A5A00)
         drawCircle(c, 2f * u, Offset(7f * u, 8f * u))
         drawCircle(c, 2f * u, Offset(14f * u, 6f * u))
         drawCircle(c, 2f * u, Offset(17f * u, 13f * u))

@@ -32,6 +32,11 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var autoBreed by mutableStateOf(prefs.getBoolean("set_autoBreed", true))
         private set
+    /** Tema dell'interfaccia: 0 come il telefono, 1 chiaro, 2 scuro. */
+    var themeMode by mutableIntStateOf(prefs.getInt("set_theme", 0))
+        private set
+    fun updateTheme(v: Int) { themeMode = v; prefs.edit().putInt("set_theme", v).apply() }
+
     /** Termometro in vasca: 0 digitale, 1 analogico, 2 nascosto. */
     var thermo by mutableIntStateOf(prefs.getInt("set_thermo", 0))
         private set

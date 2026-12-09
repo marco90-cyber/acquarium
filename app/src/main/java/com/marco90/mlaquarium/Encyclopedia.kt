@@ -34,6 +34,7 @@ fun previewLength(sp: Species, w: Float): Float = w * when {
     sp.shape == Shape.SHARK -> 0.7f
     sp.kind == Kind.ANEMONE || sp.kind == Kind.STAR || sp.kind == Kind.URCHIN -> 0.5f
     sp.kind == Kind.SNAIL || sp.kind == Kind.HERMIT -> 0.55f
+    sp.kind == Kind.JELLY -> 0.5f
     else -> 0.62f
 }
 
@@ -63,7 +64,7 @@ fun SpeciesSheet(vm: GameViewModel, sp: Species, onDismiss: () -> Unit) {
                     .fillMaxWidth()
                     .height(140.dp)
                     .clip(RoundedCornerShape(24.dp))
-                    .background(if (known) lerp(Color(sp.body), Color.White, 0.8f) else C.track),
+                    .background(if (known) C.tintOf(sp.body) else C.track),
             ) {
                 Canvas(Modifier.fillMaxSize()) {
                     val len = minOf(previewLength(sp, size.width) * 0.75f, size.height * 1.2f)

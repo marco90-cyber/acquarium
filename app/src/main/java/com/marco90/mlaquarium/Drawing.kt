@@ -71,7 +71,7 @@ fun DrawScope.drawFish(
         return r
     }
     if (!sp.isFish) {
-        drawCritter(sp, cx, cy, length, facing, time, { tint(recolor(it)) }, silhouette, scared.coerceIn(0f, 1f))
+        drawCritter(sp, cx, cy, length, facing, time, { tint(recolor(it)) }, silhouette, scared.coerceIn(0f, 1f), pitch)
         return
     }
     if (sp.shape == Shape.SHARK) {
@@ -410,7 +410,7 @@ private fun DrawScope.drawSeahorse(
  */
 private fun DrawScope.drawCritter(
     sp: Species, cx: Float, cy: Float, length: Float, facing: Float, time: Float,
-    col: (Color) -> Color, silhouette: Boolean, scared: Float,
+    col: (Color) -> Color, silhouette: Boolean, scared: Float, pitch: Float = 0f,
 ) {
     val s = length / 52f
     val body = col(Color(sp.body))
@@ -420,6 +420,7 @@ private fun DrawScope.drawCritter(
     withTransform({
         translate(cx, cy)
         scale(facing * s, s, Offset.Zero)
+        if (sp.swimmer && pitch != 0f) rotate(pitch, Offset.Zero)
     }) {
         when (sp.kind) {
             Kind.SHRIMP -> drawShrimp(sp, body, acc, dark, time, silhouette)
@@ -429,8 +430,109 @@ private fun DrawScope.drawCritter(
             Kind.URCHIN -> drawUrchin(body, second, acc, time, silhouette)
             Kind.HERMIT -> drawHermit(body, second, acc, dark, time, silhouette, scared)
             Kind.ANEMONE -> drawAnemone(body, second, acc, time, silhouette, scared)
-            Kind.OCTOPUS -> drawOctopus(body, second, acc, dark, time, silhouette, scared)
+            Kind.OCTOPUS -> drawOctopusSwim(body, second, acc, dark, time, silhouette, scared)
+            Kind.JELLY -> drawJelly(sp.id == "medusa_luna", body, second, acc, time, silhouette)
             Kind.FISH -> {}
+        }
+    }
+}
+
+/** Polpo che nuota a getti: testa tonda davanti, le braccia scorrono dietro e si stringono a ogni spinta. */
+private fun DrawScope.drawOctopusSwim(body: Color, second: Color, spots: Color, dark: Color, time: Float, silhouette: Boolean, scared: Float) {
+    val camo = 0.5f + 0.5f * sin(time * 0.35f)
+    var c = lerp(body, Color(0xFF8A7A6A), camo * 0.55f)
+    var arm = lerp(second, Color(0xFF6E6052), camo * 0.55f)
+    if (scared > 0f) { c = lerp(c, Color(0xFF5B2630), 0.7f); arm = lerp(arm, Color(0xFF3F1A22), 0.7f) }
+    val jet = 0.5f + 0.5f * sin(time * 2.4f)
+    val squeeze = 1f - 0.14f * jet
+    val spread = 0.6f + 0.4f * (1f - jet)
+    for (i in 0 until 8) {
+        val d = (i - 3.5f) / 3.5f
+        val y0 = d * 5.5f
+        val len = 25f + 5f * (1f - abs(d))
+        val w = sin(time * 2.4f - 1f + i * 0.7f) * (1f - scared * 0.4f)
+        val path = Path().apply {
+            moveTo(-2f, y0)
+            cubicTo(-10f, y0 * 1.4f * spread + w * 2.5f, -19f, y0 * 1.9f * spread - w * 3f, -len, y0 * 2.3f * spread + w * 3.5f)
+        }
+        drawPath(path, arm, style = st(3.6f - abs(d) * 0.7f))
+        if (!silhouette) drawPath(path, lerp(arm, Color.White, 0.25f), style = st(0.9f))
+    }
+    val mantle = Path().apply {
+        moveTo(-3f, -9f * squeeze)
+        cubicTo(8f, -15f * squeeze, 22f, -9f * squeeze, 24f, 0f)
+        cubicTo(22f, 9f * squeeze, 8f, 14f * squeeze, -3f, 9f * squeeze)
+        cubicTo(-8f, 5f, -8f, -5f, -3f, -9f * squeeze)
+        close()
+    }
+    drawPath(mantle, c)
+    if (!silhouette) {
+        clipPath(mantle) {
+            for ((px, py) in listOf(2f to -6f, 8f to 4f, 14f to -3f, 5f to 0f, 17f to 5f, -1f to 3f)) {
+                drawCircle(spots.copy(alpha = 0.45f), 1.5f, Offset(px, py))
+            }
+            drawOval(Color.White.copy(alpha = 0.22f), Offset(2f, -11f * squeeze), Size(14f, 4f))
+        }
+        drawCircle(lerp(c, Color.White, 0.5f), 4f, Offset(15f, -3.5f))
+        drawCircle(Color(0xFFE9C46A), 3f, Offset(15.6f, -3.5f))
+        drawRect(dark, Offset(13.5f, -4.2f), Size(5f, 1.5f))
+        drawOval(arm, Offset(-1f, 5f), Size(5f * (1f + 0.3f * jet), 3f))
+    }
+}
+
+/** Medusa: ombrello che pulsa e tentacoli che lo seguono. [luna] = ombrello chiaro con quattro anelli, altrimenti Pelagia viola. */
+private fun DrawScope.drawJelly(luna: Boolean, body: Color, second: Color, acc: Color, time: Float, silhouette: Boolean) {
+    val p = sin(time * 2.6f)
+    val w = 17f + 2.6f * p
+    val h = 11f - 2.4f * p
+    val top = -14f
+    withTransform({ translate(0f, 6f) }) {
+        // tentacoli e braccia orali (dietro l'ombrello)
+        val n = if (luna) 14 else 8
+        for (i in 0 until n) {
+            val d = (i - (n - 1) / 2f) / ((n - 1) / 2f)
+            val x0 = d * (w - 2f)
+            val len = if (luna) 7f else 26f + 6f * (1f - abs(d))
+            val wv = sin(time * 2.6f - 1.2f + i * 0.8f) * (if (luna) 1.2f else 3.2f)
+            val path = Path().apply {
+                moveTo(x0, 1f)
+                cubicTo(x0 + wv, 1f + len * 0.35f, x0 - wv, 1f + len * 0.7f, x0 + wv * 0.6f, 1f + len)
+            }
+            drawPath(path, second.copy(alpha = if (luna) 0.55f else 0.7f), style = st(if (luna) 1.1f else 1.3f))
+        }
+        val oralLen = if (luna) 15f else 21f
+        for (i in 0 until 4) {
+            val x0 = (i - 1.5f) * 4.5f
+            val wv = sin(time * 2.6f - 0.6f + i * 1.3f) * 2.4f
+            val path = Path().apply {
+                moveTo(x0, 0f)
+                cubicTo(x0 + wv, oralLen * 0.35f, x0 - wv, oralLen * 0.7f, x0 + wv * 0.5f, oralLen)
+            }
+            drawPath(path, acc.copy(alpha = 0.75f), style = st(2.6f))
+        }
+        // ombrello
+        val bell = Path().apply {
+            moveTo(-w, 1f)
+            cubicTo(-w, top - h * 0.4f, w, top - h * 0.4f, w, 1f)
+            quadraticBezierTo(w * 0.5f, 4f + p, 0f, 2f)
+            quadraticBezierTo(-w * 0.5f, 4f + p, -w, 1f)
+            close()
+        }
+        drawPath(bell, body.copy(alpha = if (silhouette) 1f else 0.78f))
+        if (!silhouette) {
+            clipPath(bell) {
+                if (luna) {
+                    for ((px, py) in listOf(-5.5f to -6f, 5.5f to -6f, -4f to -2.5f, 4f to -2.5f)) {
+                        drawCircle(acc.copy(alpha = 0.55f), 3.6f, Offset(px, py), style = Stroke(width = 1.6f))
+                    }
+                } else {
+                    for ((px, py) in listOf(-9f to -4f, -3f to -8f, 4f to -9f, 10f to -5f, 0f to -3f, -6f to -1f, 7f to -1f)) {
+                        drawCircle(acc.copy(alpha = 0.5f), 1.5f, Offset(px, py))
+                    }
+                }
+                drawOval(Color.White.copy(alpha = 0.3f), Offset(-w * 0.6f, top + 3f), Size(w * 0.8f, 3.5f))
+            }
+            drawPath(bell, second.copy(alpha = 0.7f), style = Stroke(width = 1.2f))
         }
     }
 }
@@ -1868,7 +1970,7 @@ fun knock(tank: Tank, ux: Float, uy: Float) {
                 continue
             }
             // gamberetti e gamberi scattano all'indietro, senza girarsi
-            Kind.SHRIMP, Kind.CRAYFISH, Kind.OCTOPUS -> {
+            Kind.SHRIMP, Kind.CRAYFISH, Kind.OCTOPUS, Kind.JELLY -> {
                 f.tx = (f.x - f.facing * (if (sp.kind == Kind.CRAYFISH) 0.12f else 0.22f) * (0.5f + power)).coerceIn(lo, hi)
                 f.ty = f.y
                 f.pause = 0f
@@ -1900,6 +2002,7 @@ internal fun hostOf(tank: Tank, f: Fish): Pair<Float, Float>? {
 private fun crawlSpeed(k: Kind): Float = when (k) {
     Kind.SHRIMP -> 0.45f
     Kind.OCTOPUS -> 0.4f
+    Kind.JELLY -> 0.1f
     Kind.CRAYFISH -> 0.3f
     Kind.HERMIT -> 0.22f
     Kind.SNAIL -> 0.07f
@@ -1907,6 +2010,56 @@ private fun crawlSpeed(k: Kind): Float = when (k) {
     Kind.URCHIN -> 0.05f
     Kind.ANEMONE -> 0f
     Kind.FISH -> 1f
+}
+
+/** Polpi e meduse: nuotano a getti. La spinta arriva a ondate (come l'ombrello che pulsa) e tra una spinta e l'altra si scivola. */
+private fun swimSoft(f: Fish, dt: Float, night: Float, lo: Float, hi: Float, eating: Boolean) {
+    val jelly = f.species.kind == Kind.JELLY
+    f.clock += dt
+    if (f.pause > 0f) f.pause -= dt
+    var dx = f.tx - f.x
+    var dy = f.ty - f.y
+    var d = hypot(dx, dy)
+    if (f.pause <= 0f && d < 0.05f && !eating) {
+        f.pause = Random.nextFloat() * (if (jelly) 1.2f else 2.5f)
+        val nx = lo + 0.05f + Random.nextFloat() * (hi - lo - 0.1f)
+        var ny = if (jelly) 0.1f + Random.nextFloat() * 0.65f else 0.2f + Random.nextFloat() * 0.6f
+        // il polpo ogni tanto scende a esplorare vicino al fondo, tra gli arredi
+        if (!jelly && Random.nextFloat() < 0.3f) ny = 0.78f + Random.nextFloat() * 0.12f
+        f.tx = nx.coerceIn(lo, hi)
+        f.ty = ny.coerceIn(0.05f, 0.93f)
+        dx = f.tx - f.x; dy = f.ty - f.y; d = hypot(dx, dy)
+    }
+    val rate = if (jelly) 0.45f else 0.38f
+    val ph = f.clock * rate * 6.2832f + f.phase * 6.2832f
+    val pulse = kotlin.math.max(0f, sin(ph))
+    val thrust = pulse * pulse
+    var base = if (jelly) 0.05f else 0.17f
+    base *= if (jelly) 1f - 0.5f * night else 0.7f + 0.3f * night
+    if (f.sick) base *= 0.5f
+    if (eating) base *= 2f
+    if (f.dash > 0f) base *= 2.5f
+    if (f.scare > 0f) base *= 4f
+    var tvx = 0f
+    var tvy = 0f
+    if (f.pause <= 0f && d > 0.0001f) {
+        tvx = dx / d * base * thrust * 2.2f
+        tvy = dy / d * base * thrust * 2.2f
+    }
+    if (jelly) tvy += 0.012f * (1f - thrust)
+    val k = kotlin.math.min(1f, dt * 2.5f)
+    f.vx += (tvx - f.vx) * k
+    f.vy += (tvy - f.vy) * k
+    f.x = (f.x + f.vx * dt).coerceIn(lo, hi)
+    f.y = (f.y + f.vy * dt).coerceIn(0.05f, 0.95f)
+    if (jelly) f.facing = 1f else if (abs(f.vx) > 0.01f) f.facing = if (f.vx > 0f) 1f else -1f
+    val spd = hypot(f.vx, f.vy)
+    val target = when {
+        jelly -> (f.vx * 90f).coerceIn(-18f, 18f)
+        spd > 0.01f -> (kotlin.math.atan2(f.vy, abs(f.vx) + 0.02f) * 57.3f * 0.7f).coerceIn(-40f, 40f)
+        else -> 0f
+    }
+    f.pitch += (target - f.pitch) * kotlin.math.min(1f, dt * 3f)
 }
 
 fun updateFish(tank: Tank, dt: Float, night: Float, food: MutableList<FloatArray> = ArrayList()) {
@@ -1923,7 +2076,7 @@ fun updateFish(tank: Tank, dt: Float, night: Float, food: MutableList<FloatArray
             continue
         }
         var eating = false
-        val slow = sp.kind == Kind.SNAIL || sp.kind == Kind.STAR || sp.kind == Kind.URCHIN
+        val slow = sp.kind == Kind.SNAIL || sp.kind == Kind.STAR || sp.kind == Kind.URCHIN || sp.kind == Kind.JELLY
         if (food.isNotEmpty() && f.scare <= 0f && !slow) {
             var best: FloatArray? = null
             var bd = Float.MAX_VALUE
@@ -1966,6 +2119,10 @@ fun updateFish(tank: Tank, dt: Float, night: Float, food: MutableList<FloatArray
         }
         if (sp.isFish) {
             swimFish(tank, f, dt, night, lo, hi, maxY, eating)
+            continue
+        }
+        if (sp.swimmer) {
+            swimSoft(f, dt, night, lo, hi, eating)
             continue
         }
         if (f.pause > 0f) {
@@ -2037,7 +2194,7 @@ fun updateFish(tank: Tank, dt: Float, night: Float, food: MutableList<FloatArray
         f.x = (f.x + f.vx * dt).coerceIn(lo, hi)
         f.y = (f.y + f.vy * dt).coerceIn(0.03f, maxY)
         // gamberetti e gamberi spaventati scappano all'indietro senza girarsi
-        val backwards = f.scare > 0f && (sp.kind == Kind.SHRIMP || sp.kind == Kind.CRAYFISH || sp.kind == Kind.OCTOPUS)
+        val backwards = f.scare > 0f && (sp.kind == Kind.SHRIMP || sp.kind == Kind.CRAYFISH)
         if (abs(f.vx) > 0.004f && !backwards) f.facing = if (f.vx > 0f) 1f else -1f
     }
 }

@@ -18,7 +18,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -36,30 +41,63 @@ import androidx.compose.ui.unit.sp
 import java.util.Locale
 
 object C {
-    val bg = Color(0xFFEEF4F1)
-    val ink = Color(0xFF17323D)
-    val sub = Color(0xFF4B6470)
-    val teal = Color(0xFF1F6F8B)
-    val chipBg = Color(0xFFD6EEF2)
-    val chipFg = Color(0xFF0F4C5F)
-    val coinBg = Color(0xFFFFE3A3)
-    val coinFg = Color(0xFF5A3B00)
-    val green = Color(0xFF2FA879)
-    val greenBg = Color(0xFFCDEBD9)
-    val greenFg = Color(0xFF14603F)
-    val track = Color(0xFFE3ECEE)
-    val zone = Color(0xFFBFE6D0)
+    /** Tema scuro attivo (impostato da MLTheme). */
+    var dark by mutableStateOf(false)
+
+    private fun pick(light: Long, night: Long) = Color(if (dark) night else light)
+
+    val bg get() = pick(0xFFEEF4F1, 0xFF0E1A20)
+    val surface get() = pick(0xFFFFFFFF, 0xFF16262D)
+    val ink get() = pick(0xFF17323D, 0xFFE6EEF0)
+    val sub get() = pick(0xFF4B6470, 0xFF9FB4BC)
+    val teal get() = pick(0xFF1F6F8B, 0xFF2A8FAE)
+    val chipBg get() = pick(0xFFD6EEF2, 0xFF1B3A44)
+    val chipFg get() = pick(0xFF0F4C5F, 0xFFBFE9F2)
+    val coinBg get() = pick(0xFFFFE3A3, 0xFF4A3A12)
+    val coinFg get() = pick(0xFF5A3B00, 0xFFFFE3A3)
+    val green get() = Color(0xFF2FA879)
+    val greenBg get() = pick(0xFFCDEBD9, 0xFF1C3D2D)
+    val greenFg get() = pick(0xFF14603F, 0xFF9BE0BC)
+    val track get() = pick(0xFFE3ECEE, 0xFF22343B)
+    val zone get() = pick(0xFFBFE6D0, 0xFF2E6B4F)
     val amber = Color(0xFFF5B83D)
     val sky = Color(0xFF54B7CF)
-    val sellBg = Color(0xFFFFD9CF)
-    val sellFg = Color(0xFF8A2F18)
+    val sellBg get() = pick(0xFFFFD9CF, 0xFF4A241B)
+    val sellFg get() = pick(0xFF8A2F18, 0xFFFFB9A6)
     val red = Color(0xFFE5534B)
+    val warnBg get() = pick(0xFFFFF1E6, 0xFF3A2A1C)
+    val warnChip get() = pick(0xFFFFE08A, 0xFF5A4A1A)
+    val dot get() = pick(0xFFCFD8DC, 0xFF35484F)
+
+    /** Sfondo chiaro tinto col colore di un animale (anteprime e schede). */
+    fun tintOf(body: Long): Color = androidx.compose.ui.graphics.lerp(Color(body), surface, 0.8f)
+}
+
+/** Vero se il tema scuro va usato: 0 come il telefono, 1 chiaro, 2 scuro. */
+@Composable
+fun isDarkMode(mode: Int): Boolean = when (mode) {
+    1 -> false
+    2 -> true
+    else -> isSystemInDarkTheme()
 }
 
 @Composable
-fun MLTheme(content: @Composable () -> Unit) {
+fun MLTheme(dark: Boolean, content: @Composable () -> Unit) {
+    if (C.dark != dark) C.dark = dark
     MaterialTheme(
-        colorScheme = lightColorScheme(
+        colorScheme = if (dark) darkColorScheme(
+            primary = C.teal,
+            onPrimary = Color.White,
+            background = C.bg,
+            surface = C.bg,
+            onSurface = C.ink,
+            onBackground = C.ink,
+            onSurfaceVariant = C.sub,
+            surfaceContainer = C.surface,
+            surfaceContainerHigh = C.surface,
+            secondaryContainer = C.chipBg,
+            onSecondaryContainer = C.chipFg,
+        ) else lightColorScheme(
             primary = C.teal,
             onPrimary = Color.White,
             background = C.bg,
@@ -79,7 +117,7 @@ fun Panel(modifier: Modifier = Modifier, pad: Dp = 16.dp, content: @Composable C
         modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(24.dp))
-            .background(Color.White)
+            .background(C.surface)
             .padding(pad),
         content = content,
     )
@@ -191,7 +229,7 @@ fun ChoiceChip(text: String, selected: Boolean, onClick: () -> Unit) {
         Modifier
             .heightIn(min = 44.dp)
             .clip(CircleShape)
-            .background(if (selected) C.teal else Color.White)
+            .background(if (selected) C.teal else C.surface)
             .clickable(onClick = onClick)
             .padding(horizontal = 18.dp),
         contentAlignment = Alignment.Center,

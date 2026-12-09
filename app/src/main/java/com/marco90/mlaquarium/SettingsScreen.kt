@@ -57,6 +57,17 @@ fun SettingsScreen(
             Text("Impostazioni", color = C.ink, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold)
         }
 
+        Section("Aspetto")
+        Panel {
+            Text("Tema", color = C.ink, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
+            Text("Colori dell'interfaccia; la vasca resta uguale", color = C.sub, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Row(Modifier.padding(top = 10.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ChoiceChip("Come il telefono", vm.themeMode == 0) { vm.updateTheme(0) }
+                ChoiceChip("Chiaro", vm.themeMode == 1) { vm.updateTheme(1) }
+                ChoiceChip("Scuro", vm.themeMode == 2) { vm.updateTheme(2) }
+            }
+        }
+
         Section("Vasca")
         Panel {
             Text("Giorno e notte", color = C.ink, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
@@ -141,7 +152,7 @@ fun SettingsScreen(
 }
 
 object BuildInfo {
-    const val VERSION = "0.7.0"
+    const val VERSION = "0.8.0"
 }
 
 @Composable

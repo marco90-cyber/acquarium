@@ -104,7 +104,7 @@ fun App(vm: GameViewModel) {
         containerColor = C.bg,
         snackbarHost = { SnackbarHost(host) },
         bottomBar = {
-            NavigationBar(containerColor = Color.White) {
+            NavigationBar(containerColor = C.surface) {
                 tabs.forEachIndexed { i, name ->
                     NavigationBarItem(
                         selected = tab == i,
@@ -228,14 +228,14 @@ fun FishSheet(vm: GameViewModel, fishId: Long, onDismiss: () -> Unit) {
                         color = C.sub, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
                     )
                 }
-                PillButton("Rinomina", { newName = f.name; renaming = true }, container = Color.White, content = C.ink)
+                PillButton("Rinomina", { newName = f.name; renaming = true }, container = C.surface, content = C.ink)
             }
             Box(
                 Modifier
                     .fillMaxWidth()
                     .height(150.dp)
                     .clip(RoundedCornerShape(24.dp))
-                    .background(lerp(Color(sp.body), Color.White, 0.8f)),
+                    .background(C.tintOf(sp.body)),
                 contentAlignment = Alignment.Center,
             ) {
                 Canvas(Modifier.fillMaxSize()) {
@@ -274,7 +274,7 @@ fun FishSheet(vm: GameViewModel, fishId: Long, onDismiss: () -> Unit) {
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                PillButton("Scheda specie", { info = true }, Modifier.weight(1f), container = Color.White, content = C.ink)
+                PillButton("Scheda specie", { info = true }, Modifier.weight(1f), container = C.surface, content = C.ink)
                 PillButton("Cambia vasca", { moving = true }, Modifier.weight(1f), container = C.chipBg, content = C.chipFg)
             }
             val enemies = t.enemiesOf(f)
@@ -312,7 +312,7 @@ fun FishSheet(vm: GameViewModel, fishId: Long, onDismiss: () -> Unit) {
                     if (f.favorite) "★ Tolta la stella" else "☆ Tienilo",
                     { vm.act { f.favorite = !f.favorite } },
                     Modifier.weight(1f),
-                    container = Color.White,
+                    container = C.surface,
                     content = C.ink,
                 )
                 PillButton(
@@ -364,7 +364,7 @@ fun FishSheet(vm: GameViewModel, fishId: Long, onDismiss: () -> Unit) {
                             Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(14.dp))
-                                .background(if (here) C.chipBg else Color.White)
+                                .background(if (here) C.chipBg else C.surface)
                                 .clickable(enabled = !here && problem == null) {
                                     moving = false
                                     vm.act { moveFish(f, tk.def.index) }
@@ -604,7 +604,7 @@ private fun ShopRow(
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(20.dp))
-            .background(Color.White)
+            .background(C.surface)
             .then(if (onInfo != null) Modifier.clickable(onClick = onInfo) else Modifier)
             .padding(10.dp),
         verticalAlignment = Alignment.CenterVertically,

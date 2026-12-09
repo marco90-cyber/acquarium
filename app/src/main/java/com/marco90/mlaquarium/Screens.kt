@@ -311,7 +311,7 @@ fun CollectionScreen(vm: GameViewModel) {
             Column(
                 Modifier
                     .clip(RoundedCornerShape(20.dp))
-                    .background(Color.White)
+                    .background(C.surface)
                     .clickable { open = sp.id }
                     .padding(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -321,7 +321,7 @@ fun CollectionScreen(vm: GameViewModel) {
                         .fillMaxWidth()
                         .height(88.dp)
                         .clip(RoundedCornerShape(14.dp))
-                        .background(if (known) lerp(Color(sp.body), Color.White, 0.8f) else C.track),
+                        .background(if (known) C.tintOf(sp.body) else C.track),
                     contentAlignment = Alignment.Center,
                 ) {
                     Canvas(Modifier.size(110.dp, 64.dp)) {
@@ -334,7 +334,7 @@ fun CollectionScreen(vm: GameViewModel) {
                     if (known) {
                         Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                             for (i in 0 until 3) {
-                                Box(Modifier.size(8.dp).clip(CircleShape).background(if (i < sp.rarity) C.amber else Color(0xFFCFD8DC)))
+                                Box(Modifier.size(8.dp).clip(CircleShape).background(if (i < sp.rarity) C.amber else C.dot))
                             }
                             Text("  ${sp.water.short} · $owned in vasca", color = C.sub, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                         }
@@ -343,7 +343,7 @@ fun CollectionScreen(vm: GameViewModel) {
                             for (m in Catalog.morphs) {
                                 val found = m in cols
                                 val c = if (m.id == 0) Color(sp.body) else lerp(Color(sp.body), Color(m.color), m.amount)
-                                Box(Modifier.size(10.dp).clip(CircleShape).background(if (found) c else Color(0xFFE3ECEE)))
+                                Box(Modifier.size(10.dp).clip(CircleShape).background(if (found) c else C.track))
                             }
                             Text("  ${cols.size}/${Catalog.morphs.size} colori", color = C.sub, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                         }
@@ -485,7 +485,7 @@ fun BreedingScreen(vm: GameViewModel) {
                                 Modifier
                                     .weight(1f)
                                     .clip(RoundedCornerShape(16.dp))
-                                    .background(if (on) C.chipBg else Color.White)
+                                    .background(if (on) C.chipBg else C.surface)
                                     .clickable {
                                         if (on) sel.remove(f.id) else {
                                             if (sel.size >= 2) sel.removeAt(0)
@@ -525,7 +525,7 @@ private fun Slot(f: Fish?) {
                 .fillMaxWidth()
                 .height(76.dp)
                 .clip(RoundedCornerShape(16.dp))
-                .background(if (f == null) C.track else lerp(Color(f.species.body), Color.White, 0.8f)),
+                .background(if (f == null) C.track else C.tintOf(f.species.body)),
             contentAlignment = Alignment.Center,
         ) {
             if (f != null) {

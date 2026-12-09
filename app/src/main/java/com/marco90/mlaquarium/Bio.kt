@@ -11,6 +11,7 @@ enum class Kind(val label: String, val baby: String) {
     HERMIT("Paguro", "un paguro"),
     ANEMONE("Anemone", "una nuova anemone"),
     OCTOPUS("Polpo", "un polpetto"),
+    JELLY("Medusa", "una piccola medusa"),
 }
 
 /** Comportamenti particolari, usati dalla simulazione e dalle animazioni. */
@@ -356,8 +357,33 @@ object Bios {
             "Carnivoro: granchi, gamberi e pesci", "Intelligente e curioso; può uscire dalla vasca se non c'è il coperchio",
             "Mangia pesci e crostacei; lo squalo mangia lui", "Tane di roccia e acqua molto stabile",
             "Vive circa un anno; la femmina cura le uova e poi muore (nel gioco i piccoli nascono in vasca)",
-            "Cambia colore, cammina sulle braccia e se spaventato scappa all'indietro",
+            "Cambia colore, nuota a getti con le braccia dietro e se spaventato schizza via",
             t(Trait.PREDATOR), 150,
+        ),
+        "polpo_comune" to Bio(
+            "Octopus vulgaris", "Mediterraneo e Atlantico, tra rocce, grotte e praterie di posidonia", "Mantello 25 cm, braccia fino a 100 cm",
+            16f, 25f, 8.0f, 8.4f, 2,
+            "Carnivoro: granchi, molluschi e piccoli pesci", "Solitario, furbo e curioso; cerca una tana e la difende",
+            "Mangia pesci e crostacei; solitario con gli altri polpi; lo squalo mangia lui", "Tane di roccia, coperchio sulla vasca e acqua fresca e pulita",
+            "Vive 1–2 anni; la femmina cura le uova e poi muore (nel gioco i piccoli nascono in vasca)",
+            "Nuota a getti d'acqua con le braccia strette dietro, cambia colore e schizza via se spaventato",
+            t(Trait.PREDATOR), 150,
+        ),
+        "medusa_luna" to Bio(
+            "Aurelia aurita", "Mari costieri temperati di tutto il mondo, anche l'Adriatico", "Ombrello 10–25 cm",
+            16f, 26f, 8.0f, 8.4f, 2,
+            "Plancton e piccole prede portate dalle correnti", "Si lascia portare dall'acqua e pulsa piano; punge pochissimo",
+            "Pacifica; il pesce farfalla e il pesce palla la mordono; i predatori la mangiano", "Acqua in lieve movimento, senza angoli dove restare incastrata",
+            "Le larve vivono attaccate al fondo (polipi); nel gioco si riproduce in vasca", "L'ombrello pulsa e spinge piano verso l'alto, poi affonda lenta",
+            emptySet(), 100,
+        ),
+        "medusa_pelagia" to Bio(
+            "Pelagia noctiluca", "Mar Mediterraneo e Atlantico, in mare aperto", "Ombrello 3–10 cm, tentacoli fino a 1 m",
+            16f, 26f, 8.0f, 8.4f, 2,
+            "Plancton, uova e piccoli animali", "Nuota in superficie e a mezz'acqua; ha una puntura fastidiosa",
+            "Punge i pesci piccoli e i cavallucci; il pesce farfalla e il pesce palla la mordono", "Acqua in movimento, luce soffusa",
+            "Non ha polipo: le larve sono libere nel mare; nel gioco si riproduce in vasca", "Luminosa di notte, pulsa a ritmo regolare e i tentacoli la seguono",
+            emptySet(), 100,
         ),
         "ghiozzo_neon" to Bio(
             "Elacatinus oceanops", "Barriere dei Caraibi e della Florida", "5 cm",
