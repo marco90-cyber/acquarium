@@ -125,7 +125,6 @@ fun SpeciesSheet(vm: GameViewModel, sp: Species, onDismiss: () -> Unit) {
                         if (Trait.SIFTER in b.traits) add("Rimesta la sabbia: l'acqua resta più pulita")
                         if (Trait.CLEANER in b.traits) add("Pulisce gli altri pesci")
                         if (Trait.CLOWN in b.traits) add("Cerca un'anemone (viva o decorativa) in cui vivere")
-                        if (Trait.NO_BREED in b.traits) add("Non si riproduce in vasca")
                         if (Trait.SPLIT in b.traits) add("Si moltiplica dividendosi in due")
                         if (Trait.PREDATOR in b.traits) add("Predatore: mangia gli altri animali della sua acqua")
                         if (b.minL > 0) add("Vasca da almeno ${b.minL} litri")

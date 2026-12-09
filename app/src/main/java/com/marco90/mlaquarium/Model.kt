@@ -51,7 +51,6 @@ data class Species(
     val isFish: Boolean get() = kind == Kind.FISH
     /** Animali che camminano sulla sabbia (non nuotano). */
     val crawler: Boolean get() = kind != Kind.FISH
-    val canBreed: Boolean get() = !has(Trait.NO_BREED)
 }
 
 /** Unità di misura scelte nelle impostazioni (usate anche dai messaggi del gioco). */
@@ -606,7 +605,7 @@ class Game {
 
         // riproduzione spontanea: coppie adulte, sane e felici della stessa specie
         if (autoBreed && t.eggs.size < 2 && t.fish.size + t.eggs.size < t.def.capacity && t.quality() > 0.55f) {
-            val ready = t.fish.filter { it.adult && !it.sick && it.happiness > 0.65f && it.hunger < 0.6f && it.species.canBreed }
+            val ready = t.fish.filter { it.adult && !it.sick && it.happiness > 0.65f && it.hunger < 0.6f }
             val pairs = ready.groupBy { it.speciesId to (if (t.divider) it.side else 0) }.values
                 .filter { it.size >= (if (it[0].species.has(Trait.SPLIT)) 1 else 2) }
             for (group in pairs) {
@@ -886,8 +885,6 @@ class Game {
 
     /** Perché questi due non possono avere piccoli (null = possono). */
     fun breedProblem(a: Fish, b: Fish): String? = when {
-        !a.species.canBreed -> "${a.species.name} non si riproduce in vasca"
-        !b.species.canBreed -> "${b.species.name} non si riproduce in vasca"
         (!a.species.isFish || !b.species.isFish) && a.speciesId != b.speciesId -> "Gli invertebrati si riproducono solo con la loro specie"
         else -> null
     }
