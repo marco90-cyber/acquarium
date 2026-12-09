@@ -55,6 +55,9 @@ fun DrawScope.drawFish(
     silhouette: Boolean = false,
     morph: Int = 0,
     scared: Float = 0f,
+    tailPh: Float = Float.NaN,
+    swim: Float = 0.5f,
+    pitch: Float = 0f,
 ) {
     val s = length / 52f
     val gray = Color(0xFF9AA8AE)
@@ -79,7 +82,7 @@ fun DrawScope.drawFish(
         drawSeahorse(sp, cx, cy, s, facing, time, { tint(recolor(it)) }, silhouette)
         return
     }
-    val sw = sin(time * 6f + length) * 4f
+    val sw = if (tailPh.isNaN()) sin(time * 6f + length) * 4f else sin(tailPh) * (1.2f + 4.2f * swim)
     val hh = when (sp.shape) {
         Shape.TALL -> 27f
         Shape.SLIM -> 12f
@@ -93,6 +96,7 @@ fun DrawScope.drawFish(
     withTransform({
         translate(cx - 26f * s * facing, cy)
         scale(facing * s, s, Offset.Zero)
+        if (pitch != 0f) rotate(pitch, Offset(26f, 0f))
     }) {
         // ---- coda
         val tail = Path().apply {
@@ -203,7 +207,7 @@ fun DrawScope.drawFish(
                 Color.Black.copy(alpha = 0.14f), style = st(1.4f),
             )
             // pinna pettorale
-            val pf = sin(time * 5f) * 2f
+            val pf = if (tailPh.isNaN()) sin(time * 5f) * 2f else sin(tailPh * 0.7f) * (1.2f + 2.6f * (1f - swim))
             drawPath(Path().apply {
                 moveTo(33f, 3f)
                 cubicTo(28f, 5f + pf, 25f, 10f + pf, 27f, 11f + pf)
@@ -1661,8 +1665,10 @@ fun DrawScope.drawTank(tank: Tank, time: Float, night: Float, food: List<FloatAr
     // prima chi sta sul fondo (anemoni, stelle, gamberetti…), poi i pesci che ci nuotano davanti
     for (f in tank.fish.sortedBy { if (it.species.kind == Kind.ANEMONE) 0 else if (it.species.isFish) 2 else 1 }) {
         drawFish(
-            f.species, fishX(f, w), fishY(f, h), fishLength(f, w), f.facing,
+            f.species, fishX(f, w), fishY(f, h), fishLength(f, w),
+            if (f.species.isFish) visualFacing(f) else f.facing,
             time + f.phase * 10f, night, f.sick, morph = f.morph, scared = f.scare,
+            tailPh = f.tailPh, swim = f.swim, pitch = f.pitch,
         )
         if (!f.sick && f.favorite) {
             drawCircle(Color(0xFFF5B83D), 5f, Offset(fishX(f, w), fishY(f, h) - fishLength(f, w) * 0.5f))
@@ -1838,7 +1844,7 @@ private fun DrawScope.drawSparkle(c: Offset, r: Float, col: Color) {
 // ---------------------------------------------------------------- movimento
 
 /** Colpo sul vetro: i pesci vicini scappano via dal punto (coordinate dei pesci). */
-private fun xRange(tank: Tank, f: Fish): Pair<Float, Float> =
+internal fun xRange(tank: Tank, f: Fish): Pair<Float, Float> =
     if (!tank.divider) 0.04f to 0.96f else if (f.side == 0) 0.04f to 0.45f else 0.55f to 0.96f
 
 fun knock(tank: Tank, ux: Float, uy: Float) {
@@ -1873,12 +1879,16 @@ fun knock(tank: Tank, ux: Float, uy: Float) {
         f.tx = (f.x + nx * 0.45f * power + (Random.nextFloat() - 0.5f) * 0.08f).coerceIn(lo, hi)
         f.ty = (f.y + ny * 0.35f * power).coerceIn(if (sp.bottom) 0.78f else 0.05f, 0.94f)
         f.pause = 0f
+        f.mode = Mode.FLEE
+        // i timidi si nascondono; i socievoli, calmati, vengono a vedere dov'è stato il colpo
+        if (sp.temper == Temper.SHY) f.hideT = 8f
+        else if (sp.temper == Temper.SOCIABLE && !sp.has(Trait.SCHOOL) && !sp.has(Trait.PREDATOR)) { f.curT = 9f; f.curX = ux; f.curY = uy }
         if (abs(nx) > 0.1f) f.facing = if (nx > 0f) 1f else -1f
     }
 }
 
 /** Dove sta l'anemone che ospita i pagliacci (coordinate dei pesci), se c'è. */
-private fun hostOf(tank: Tank, f: Fish): Pair<Float, Float>? {
+internal fun hostOf(tank: Tank, f: Fish): Pair<Float, Float>? {
     val live = tank.fish.firstOrNull { it.species.kind == Kind.ANEMONE && tank.sameSide(it, f) }
     if (live != null) return live.x to (live.y - 0.12f)
     val fake = tank.decor.filter { it.id == "anemone" && (!tank.divider || (it.x < 0.5f) == (f.side == 0)) }
@@ -1953,6 +1963,10 @@ fun updateFish(tank: Tank, dt: Float, night: Float, food: MutableList<FloatArray
                     other.vx = 0f; other.vy = 0f
                 }
             }
+        }
+        if (sp.isFish) {
+            swimFish(tank, f, dt, night, lo, hi, maxY, eating)
+            continue
         }
         if (f.pause > 0f) {
             f.pause -= dt

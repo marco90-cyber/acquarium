@@ -141,7 +141,7 @@ fun SettingsScreen(
 }
 
 object BuildInfo {
-    const val VERSION = "0.6.6"
+    const val VERSION = "0.7.0"
 }
 
 @Composable

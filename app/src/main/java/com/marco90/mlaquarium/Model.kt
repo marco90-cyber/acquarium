@@ -376,6 +376,25 @@ class Fish(val id: Long, val speciesId: String, val morph: Int = 0, val sizeGene
     var cleanId = 0L
     var cleanT = 0f
 
+    // ---- comportamento (non salvato)
+    var mode = 0
+    var modeT = 0f
+    var clock = 0f
+    var turn = 1f
+    var pitch = 0f
+    var swim = 0.3f
+    var tailPh = Random.nextFloat() * 6f
+    var homeX = -1f
+    var homeY = 0.8f
+    var chase = 0L
+    var peck = 0f
+    var hideT = 0f
+    var cool = 0f
+    var curT = 0f
+    var curX = 0f
+    var curY = 0f
+    var forageLeft = 0
+
     val species: Species get() = Catalog.byId(speciesId)
     val adult: Boolean get() = age >= Catalog.ADULT_AGE
     val label: String get() = name.ifBlank { species.name }
