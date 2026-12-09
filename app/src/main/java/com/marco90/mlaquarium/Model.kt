@@ -53,6 +53,22 @@ data class Species(
     val swimmer: Boolean get() = kind == Kind.OCTOPUS || kind == Kind.JELLY
     /** Animali che camminano sulla sabbia (non nuotano). */
     val crawler: Boolean get() = kind != Kind.FISH && !swimmer
+
+    /**
+     * Taglia reale in cm presa dalla scheda biologica (media dell'intervallo, es. "3–6 cm" → 4,5).
+     * Se la scheda non ha un numero in cm, torna alla vecchia stima da [sizeFactor].
+     */
+    val sizeCm: Float by lazy {
+        val m = Regex("(\\d+(?:[.,]\\d+)?)(?:\\s*[–-]\\s*(\\d+(?:[.,]\\d+)?))?\\s*cm").find(bio.size)
+        if (m == null) sizeFactor * 8f else {
+            val a = m.groupValues[1].replace(',', '.').toFloat()
+            val b = m.groupValues[2].takeIf { it.isNotEmpty() }?.replace(',', '.')?.toFloat() ?: a
+            (a + b) / 2f
+        }
+    }
+
+    /** Scala di disegno: cresce con la taglia reale ma compressa, così un neon e un pleco si distinguono bene. */
+    val lengthScale: Float by lazy { Math.pow((sizeCm / 8f).toDouble(), 0.45).toFloat().coerceIn(0.45f, 2.6f) }
 }
 
 /** Unità di misura scelte nelle impostazioni (usate anche dai messaggi del gioco). */

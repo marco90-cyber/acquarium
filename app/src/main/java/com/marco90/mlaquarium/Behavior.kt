@@ -68,7 +68,7 @@ private fun speedMul(sp: Species): Float {
 
 private fun bodyLen(f: Fish): Float {
     val grow = if (f.adult) 1f else 0.5f + 0.5f * (f.age / Catalog.ADULT_AGE)
-    return 0.075f * f.species.sizeFactor * f.sizeGene * grow
+    return 0.075f * f.species.lengthScale * f.sizeGene * grow
 }
 
 private fun dist(a: Fish, b: Fish): Float = hypot(a.x - b.x, (a.y - b.y) * 0.75f)
@@ -177,7 +177,7 @@ private fun choose(tank: Tank, f: Fish, night: Float, lo: Float, hi: Float, mate
     if (sp.temper == Temper.SOCIABLE && !sp.has(Trait.SCHOOL) && !sp.has(Trait.PREDATOR) && Random.nextFloat() < 0.18f) {
         val pal = others.filter {
             it.speciesId != f.speciesId && it.species.temper == Temper.SOCIABLE && !it.species.has(Trait.PREDATOR) &&
-                it.species.sizeFactor / sp.sizeFactor in 0.6f..1.7f && it.mode != Mode.REST
+                it.species.lengthScale / sp.lengthScale in 0.6f..1.7f && it.mode != Mode.REST
         }.randomOrNull()
         if (pal != null) {
             f.mode = Mode.MINGLE

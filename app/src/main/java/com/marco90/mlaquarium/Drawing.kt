@@ -1408,7 +1408,7 @@ fun fishY(f: Fish, h: Float): Float = h * 0.06f + f.y * h * 0.74f
 fun fishX(f: Fish, w: Float): Float = f.x * w
 fun fishLength(f: Fish, w: Float): Float {
     val grow = if (f.adult) 1f else 0.5f + 0.5f * (f.age / Catalog.ADULT_AGE)
-    return 46f * f.species.sizeFactor * f.sizeGene * grow * (w / 360f).coerceIn(0.8f, 1.7f)
+    return 46f * f.species.lengthScale * f.sizeGene * grow * (w / 360f).coerceIn(0.8f, 1.7f)
 }
 
 /** Da coordinata verticale dello schermo (0..1) a quella dei pesci. */
