@@ -420,7 +420,7 @@ private fun DrawScope.drawCritter(
     withTransform({
         translate(cx, cy)
         scale(facing * s, s, Offset.Zero)
-        if (sp.swimmer && pitch != 0f) rotate(pitch, Offset.Zero)
+        if ((sp.swimmer || sp.crawler) && pitch != 0f) rotate(pitch, Offset.Zero)
     }) {
         when (sp.kind) {
             Kind.SHRIMP -> drawShrimp(sp, body, acc, dark, time, silhouette)
@@ -1766,11 +1766,15 @@ fun DrawScope.drawTank(tank: Tank, time: Float, night: Float, food: List<FloatAr
 
     // prima chi sta sul fondo (anemoni, stelle, gamberetti…), poi i pesci che ci nuotano davanti
     for (f in tank.fish.sortedBy { if (it.species.kind == Kind.ANEMONE) 0 else if (it.species.isFish) 2 else 1 }) {
+        // sul vetro laterale lumache e ricci stanno in verticale, con il piede contro la parete
+        val (wlo, whi) = xRange(tank, f)
+        val wall = onWall(f, wlo, whi)
+        val rightWall = f.x > (wlo + whi) / 2f
         drawFish(
             f.species, fishX(f, w), fishY(f, h), fishLength(f, w),
-            if (f.species.isFish) visualFacing(f) else f.facing,
+            if (wall) (if (rightWall) 1f else -1f) else if (f.species.isFish) visualFacing(f) else f.facing,
             time + f.phase * 10f, night, f.sick, morph = f.morph, scared = f.scare,
-            tailPh = f.tailPh, swim = f.swim, pitch = f.pitch,
+            tailPh = f.tailPh, swim = f.swim, pitch = if (wall) -90f else f.pitch,
         )
         if (!f.sick && f.favorite) {
             drawCircle(Color(0xFFF5B83D), 5f, Offset(fishX(f, w), fishY(f, h) - fishLength(f, w) * 0.5f))
@@ -1946,6 +1950,10 @@ private fun DrawScope.drawSparkle(c: Offset, r: Float, col: Color) {
 // ---------------------------------------------------------------- movimento
 
 /** Colpo sul vetro: i pesci vicini scappano via dal punto (coordinate dei pesci). */
+/** Vero se l'animale sta contro la parete laterale della vasca (o del separé), non sul fondo. */
+internal fun onWall(f: Fish, lo: Float, hi: Float): Boolean =
+    f.species.crawler && f.species.has(Trait.GLASS) && f.y < FLOOR_Y - 0.06f && (f.x <= lo + 0.03f || f.x >= hi - 0.03f)
+
 internal fun xRange(tank: Tank, f: Fish): Pair<Float, Float> =
     if (!tank.divider) 0.04f to 0.96f else if (f.side == 0) 0.04f to 0.45f else 0.55f to 0.96f
 
@@ -2161,7 +2169,16 @@ fun updateFish(tank: Tank, dt: Float, night: Float, food: MutableList<FloatArray
                     f.pause = 0f
                 }
                 // lumache, ricci e Ancistrus: a volte salgono sul vetro e ci restano attaccati
-                if (sp.has(Trait.GLASS) && Random.nextFloat() < 0.35f) ny = 0.15f + Random.nextFloat() * 0.75f
+                if (sp.has(Trait.GLASS) && sp.crawler) {
+                    // lumache e ricci arrivano al vetro camminando sul fondo, poi salgono e scendono lungo la parete
+                    if (onWall(f, lo, hi)) {
+                        nx = f.x
+                        ny = if (Random.nextFloat() < 0.65f) 0.15f + Random.nextFloat() * 0.7f else FLOOR_Y
+                    } else if (Random.nextFloat() < 0.3f) {
+                        nx = if (f.x < (lo + hi) / 2f) lo + 0.012f else hi - 0.012f
+                        ny = FLOOR_Y
+                    }
+                } else if (sp.has(Trait.GLASS) && Random.nextFloat() < 0.35f) ny = 0.15f + Random.nextFloat() * 0.75f
                 // pagliacci: quasi sempre vicino alla loro anemone
                 if (sp.has(Trait.CLOWN)) {
                     val host = hostOf(tank, f)
