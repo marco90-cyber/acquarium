@@ -15,6 +15,7 @@ import androidx.compose.ui.graphics.lerp
 import java.time.LocalTime
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.min
@@ -767,7 +768,8 @@ private fun DrawScope.drawSnail(body: Color, foot: Color, acc: Color, dark: Colo
     val out = 1f - scared
     if (out > 0.05f) {
         val wave = sin(time * 2f) * 0.8f
-        drawRoundRect(foot, Offset(-16f, 4f), Size(30f + 10f * out, 6f), CornerRadius(3f))
+        // il piede si allunga e si accorcia mentre scivola
+        drawRoundRect(foot, Offset(-16f, 4f), Size(30f + 10f * out + sin(time * 2.4f) * 1.6f, 6f), CornerRadius(3f))
         val hx = 12f + 10f * out
         drawPath(Path().apply { moveTo(hx, 6f); quadraticBezierTo(hx + 3f, 0f, hx + 4f + wave, -4f * out) }, foot, style = st(1.3f))
         drawPath(Path().apply { moveTo(hx - 1f, 6f); quadraticBezierTo(hx + 4f, 2f, hx + 7f - wave, -1f * out) }, foot, style = st(1.3f))
@@ -1773,11 +1775,19 @@ fun DrawScope.drawTank(tank: Tank, time: Float, night: Float, food: List<FloatAr
         val (wlo, whi) = xRange(tank, f)
         val wall = onWall(f, wlo, whi)
         val rightWall = f.x > (wlo + whi) / 2f
+        val len = fishLength(f, w)
+        // le lumache sul fondo seguono la sabbia: il piede appoggia sulla superficie e il guscio si inclina in salita e discesa
+        val onFloor = f.species.kind == Kind.SNAIL && !wall && f.y >= FLOOR_Y - 0.03f
+        val cy = if (onFloor) sandTopY(f.x) * h - 8.5f * len / 52f else fishY(f, h)
+        val tilt = if (onFloor) {
+            val d = atan2((sandTopY(f.x + 0.01f) - sandTopY(f.x - 0.01f)) * h, 0.02f * w) * 180f / PI.toFloat()
+            d.coerceIn(-22f, 22f) * (if (f.facing < 0f) -1f else 1f)
+        } else 0f
         drawFish(
-            f.species, fishX(f, w), fishY(f, h), fishLength(f, w),
+            f.species, fishX(f, w), cy, len,
             if (wall) (if (rightWall) 1f else -1f) else if (f.species.isFish) visualFacing(f) else f.facing,
             time + f.phase * 10f, night, f.sick, morph = f.morph, scared = f.scare,
-            tailPh = f.tailPh, swim = f.swim, pitch = if (wall) -90f else f.pitch,
+            tailPh = f.tailPh, swim = f.swim, pitch = if (wall) -90f else if (onFloor) tilt else f.pitch,
         )
         if (!f.sick && f.favorite) {
             drawCircle(Color(0xFFF5B83D), 5f, Offset(fishX(f, w), fishY(f, h) - fishLength(f, w) * 0.5f))
@@ -1953,6 +1963,26 @@ private fun DrawScope.drawSparkle(c: Offset, r: Float, col: Color) {
 // ---------------------------------------------------------------- movimento
 
 /** Colpo sul vetro: i pesci vicini scappano via dal punto (coordinate dei pesci). */
+private fun bez(t: Float, a: Float, b: Float, c: Float, d: Float): Float {
+    val u = 1f - t
+    return u * u * u * a + 3f * u * u * t * b + 3f * u * t * t * c + t * t * t * d
+}
+
+/** Altezza (0..1 della vasca) del bordo superiore della sabbia alla posizione orizzontale u (0..1), come la disegna [drawSand]. */
+fun sandTopY(u: Float): Float {
+    val x = u.coerceIn(0f, 1f)
+    val c = if (x <= 0.7f) floatArrayOf(0f, 0.86f, 0.25f, 0.82f, 0.5f, 0.88f, 0.7f, 0.85f)
+    else floatArrayOf(0.7f, 0.85f, 0.85f, 0.83f, 0.95f, 0.85f, 1f, 0.84f)
+    var lo = 0f
+    var hi = 1f
+    repeat(18) {
+        val t = (lo + hi) / 2f
+        if (bez(t, c[0], c[2], c[4], c[6]) < x) lo = t else hi = t
+    }
+    val t = (lo + hi) / 2f
+    return bez(t, c[1], c[3], c[5], c[7])
+}
+
 /** Vero se l'animale sta contro la parete laterale della vasca (o del separé), non sul fondo. */
 internal fun onWall(f: Fish, lo: Float, hi: Float): Boolean =
     f.species.crawler && f.species.has(Trait.GLASS) && f.y < FLOOR_Y - 0.06f && (f.x <= lo + 0.03f || f.x >= hi - 0.03f)

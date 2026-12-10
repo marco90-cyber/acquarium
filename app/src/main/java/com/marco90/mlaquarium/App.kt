@@ -496,6 +496,7 @@ fun ShopSheet(vm: GameViewModel, onDismiss: () -> Unit) {
                         enabled = blocked == null && g.coins >= sp.price && !t.full(),
                         onBuy = { vm.act { buyFish(sp.id) } },
                         onInfo = { info = sp.id },
+                        tag = sp.cleanNote,
                     ) {
                         Canvas(Modifier.size(84.dp, 52.dp)) {
                             drawFish(sp, size.width / 2f, size.height / 2f, previewLength(sp, size.width), 1f, 0f)
@@ -611,6 +612,7 @@ private fun ShopRow(
     enabled: Boolean,
     onBuy: () -> Unit,
     onInfo: (() -> Unit)? = null,
+    tag: String? = null,
     art: @Composable () -> Unit,
 ) {
     Row(
@@ -627,6 +629,7 @@ private fun ShopRow(
         Column(Modifier.weight(1f)) {
             Text(title, color = C.ink, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
             Text(subtitle, color = C.sub, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            if (tag != null) Text("✔ $tag", color = C.greenFg, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
         }
         if (owned) {
             Text("Posseduto", color = C.greenFg, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)

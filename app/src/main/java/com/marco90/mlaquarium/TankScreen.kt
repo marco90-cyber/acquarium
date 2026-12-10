@@ -10,6 +10,9 @@ import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.input.pointer.PointerEventPass
 import kotlin.math.abs
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -79,6 +82,17 @@ fun TankScreen(
     val knocks = remember { ArrayList<Float>() }
     var calmUntil by remember { mutableFloatStateOf(0f) }
     var cleaning by remember { mutableStateOf(false) }
+    // zoom della vasca: pizzico a due dita oppure pulsanti + e −
+    var zoom by remember(g.current) { mutableFloatStateOf(1f) }
+    var pan by remember(g.current) { mutableStateOf(Offset.Zero) }
+    fun zoomTo(nz: Float) {
+        val z = nz.coerceIn(1f, 4f)
+        val k = z / zoom
+        val mx = (z - 1f) * boxSize.width / 2f
+        val my = (z - 1f) * boxSize.height / 2f
+        pan = Offset((pan.x * k).coerceIn(-mx, mx), (pan.y * k).coerceIn(-my, my))
+        zoom = z
+    }
     var cleaned by remember { mutableFloatStateOf(0f) }
     LaunchedEffect(g.current) { cleaning = false; fx.cleaning = false }
     val haptic = LocalHapticFeedback.current
@@ -196,6 +210,45 @@ fun TankScreen(
             (if (round) Modifier.size(side) else Modifier.fillMaxSize())
                 .clip(if (round) RoundedCornerShape(percent = 42) else RoundedCornerShape(28.dp))
                 .onSizeChanged { boxSize = it }
+                .pointerInput(Unit) {
+                    // pizzico: guarda gli eventi prima dei figli e li consuma solo con due dita, così tocchi e trascinamenti a un dito restano com'erano
+                    awaitEachGesture {
+                        awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                        do {
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                            val down = event.changes.filter { it.pressed }
+                            if (down.size >= 2) {
+                                val a = down[0]
+                                val b = down[1]
+                                val prev = (a.previousPosition - b.previousPosition).getDistance()
+                                val now = (a.position - b.position).getDistance()
+                                if (prev > 0f) {
+                                    val c = (a.position + b.position) / 2f
+                                    val pc = (a.previousPosition + b.previousPosition) / 2f
+                                    val nz = (zoom * now / prev).coerceIn(1f, 4f)
+                                    val mid = Offset(size.width / 2f, size.height / 2f)
+                                    val rel = c - mid
+                                    val t = rel - (rel - pan) * (nz / zoom) + (c - pc)
+                                    val mx = (nz - 1f) * size.width / 2f
+                                    val my = (nz - 1f) * size.height / 2f
+                                    pan = Offset(t.x.coerceIn(-mx, mx), t.y.coerceIn(-my, my))
+                                    zoom = nz
+                                }
+                                event.changes.forEach { it.consume() }
+                            }
+                        } while (event.changes.any { it.pressed })
+                    }
+                },
+        ) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    scaleX = zoom
+                    scaleY = zoom
+                    translationX = pan.x
+                    translationY = pan.y
+                }
                 .pointerInput(cleaning) {
                     // tenendo premuto su un arredo lo si trascina in un'altra posizione
                     if (cleaning) return@pointerInput
@@ -277,6 +330,29 @@ fun TankScreen(
             }
             if (vm.thermo != 2 && !cleaning) {
                 Thermometer(vm, tank, boxSize, { buzz() })
+            }
+            }
+            Row(
+                Modifier.align(Alignment.BottomEnd).padding(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                if (zoom > 1.01f) {
+                    Text(
+                        "%.1f×".format(zoom),
+                        Modifier.clip(CircleShape).background(Color.Black.copy(alpha = 0.35f)).padding(horizontal = 10.dp, vertical = 6.dp),
+                        color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                    )
+                }
+                for ((label, factor) in listOf("−" to 1f / 1.4f, "+" to 1.4f)) {
+                    Box(
+                        Modifier
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .background(Color.Black.copy(alpha = 0.35f))
+                            .clickable { zoomTo(zoom * factor) },
+                        contentAlignment = Alignment.Center,
+                    ) { Text(label, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold) }
+                }
             }
             if (cleaning) {
                 Row(

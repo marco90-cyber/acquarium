@@ -72,7 +72,19 @@ data class Species(
     }
 
     /** Scala di disegno: cresce con la taglia reale ma compressa, così un neon e un pleco si distinguono bene. */
-    val lengthScale: Float by lazy { Math.pow((sizeCm / 8f).toDouble(), 0.45).toFloat().coerceIn(0.45f, 2.6f) }
+    val lengthScale: Float by lazy {
+        // curva ripida fino a 30 cm, poi più piatta: un neon (4 cm) è piccolo, un pleco (40 cm) enorme, uno squalo ancora di più
+        val v = if (sizeCm <= 30f) Math.pow((sizeCm / 8f).toDouble(), 0.7)
+        else Math.pow(30.0 / 8.0, 0.7) * Math.pow(sizeCm / 30.0, 0.3)
+        v.toFloat().coerceIn(0.4f, 4.2f)
+    }
+
+    /** Didascalia per il negozio: cosa pulisce questo animale (vuota se non pulisce). */
+    val cleanNote: String? get() = listOfNotNull(
+        if (has(Trait.ALGAE)) "il vetro" else null,
+        if (has(Trait.SIFTER)) "il fondale" else null,
+        if (has(Trait.CLEANER)) "gli altri pesci" else null,
+    ).takeIf { it.isNotEmpty() }?.let { "Pulisce " + it.joinToString(" e ") }
 }
 
 /** Unità di misura scelte nelle impostazioni (usate anche dai messaggi del gioco). */
@@ -699,12 +711,13 @@ class Game {
         // Filtro, piante e animali puliscono, ma non fermano mai del tutto lo sporco (minimo 15% della produzione).
         val load = n.toFloat() / t.def.capacity.coerceAtLeast(1)
         val produced = if (n == 0) 0f else (0.25f + 0.75f * load) * 0.000012f * (1f + t.glass * 0.5f) * pace
-        val cleaned = t.filter * 0.0000012f + t.plants() * 0.0000006f + sifters * 0.0000005f
-        t.pollution += (produced - minOf(cleaned, produced * 0.85f)) * dt
+        val cleaned = t.filter * 0.0000012f + t.plants() * 0.0000006f
+        // chi setaccia il fondale lo pulisce davvero: con abbastanza animali l'acqua torna limpida
+        t.pollution += (produced - minOf(cleaned, produced * 0.85f) - sifters * 0.000003f) * dt
         t.pollution = t.pollution.coerceIn(0f, 1f)
-        // chi bruca le alghe rallenta lo sporco del vetro
-        val grazing = 1f - min(0.6f, t.count(Trait.ALGAE) * 0.12f)
-        t.glass = min(1f, t.glass + dt * 0.00005f * pace * grazing)
+        // chi bruca le alghe pulisce il vetro: uno rallenta lo sporco di molto, due lo tengono pulito
+        val grazers = t.count(Trait.ALGAE)
+        t.glass = (t.glass + dt * (0.00005f * pace - grazers * 0.00003f)).coerceIn(0f, 1f)
         // il riscaldatore porta l'acqua alla temperatura impostata, piano piano
         val dT = t.tempSet - t.temp
         t.temp += dT.coerceIn(-dt * 0.01f, dt * 0.01f)
