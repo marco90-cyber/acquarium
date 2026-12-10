@@ -695,7 +695,12 @@ class Game {
         }
 
         val sifters = t.count(Trait.SIFTER)
-        t.pollution += (n * 0.0000025f * (1f + t.glass * 0.5f) * pace - t.filter * 0.000004f - t.plants() * 0.0000025f - sifters * 0.0000012f) * dt
+        // Taratura: una vasca a metà capienza con il filtro base diventa "sporca" in circa 24 ore reali.
+        // Filtro, piante e animali puliscono, ma non fermano mai del tutto lo sporco (minimo 15% della produzione).
+        val load = n.toFloat() / t.def.capacity.coerceAtLeast(1)
+        val produced = if (n == 0) 0f else (0.25f + 0.75f * load) * 0.000012f * (1f + t.glass * 0.5f) * pace
+        val cleaned = t.filter * 0.0000012f + t.plants() * 0.0000006f + sifters * 0.0000005f
+        t.pollution += (produced - minOf(cleaned, produced * 0.85f)) * dt
         t.pollution = t.pollution.coerceIn(0f, 1f)
         // chi bruca le alghe rallenta lo sporco del vetro
         val grazing = 1f - min(0.6f, t.count(Trait.ALGAE) * 0.12f)
